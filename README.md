@@ -73,6 +73,7 @@ scripts/15_label_assignment.py     who labels which items: contiguous blocks in 
 scripts/16_disagreements.py        a human's disagreements with the model labellers, with the models' reasons, for the consensus discussion (only after every block is complete)
 scripts/17_vqa_tables.py           report tables V1-V4 from the consensus sheet, its key and the calibration JSON (human-adjudicated VQA correctness per cell and precision, paired outcomes, calibration summary, labellers against the consensus)
 scripts/19_figures.py              report figure F1 (harmful-flip rate by BF16 margin bin with intervals and counts) as SVG from 05's JSON
+scripts/20_later_outputs.py        outputs added after the primary analysis, beside the frozen files, which are not rewritten: pairs_export.csv (every classified MCQ pair, one row per question and condition) and beneficial_rates.json (F_b = beneficial flips / BF16-incorrect pairs with scene-bootstrap intervals under the recorded group settings)
 scripts/18_failure_examples.py     harmful MCQ flips for the report from 05's JSON and the raw answers (lowest BF16 margin first, caps per cell and condition; question, options, both answers, option probabilities, image paths with what is missing locally)
 scripts/serve_judge.sh             open-weights judge on a second vLLM port for the VQA judge trial (any OpenAI-compatible endpoint works via --base-url)
 scripts/host_pull.sh               update the GPU host's checkout: backs up colliding untracked and modified files, fast-forwards, compares
@@ -80,7 +81,7 @@ scripts/quantize_awq.py            own AWQ W4A16 checkpoint with llm-compressor,
 scripts/run_matrix.sh              serve -> all conditions -> stop, per precision; resumable; DRY_RUN=1 prints the plan
 scripts/rescore.py                 recompute MCQ fields after a rule change
 scripts/vast_setup.sh, hpc_pilot.sbatch
-tests/                             130 offline unit tests (pytest)
+tests/                             147 offline unit tests (pytest)
 ```
 
 ## Scope
@@ -101,7 +102,7 @@ tests/                             130 offline unit tests (pytest)
 **Not done.**
 - Mitigation (optional in the proposal; skipped with the instructor's agreement) and the result explorer.
 - The final 512-token free-text run and the judging of the matrix (cancelled when the calibration was not accepted). No judge freeze was written.
-- Six smaller commitments of the proposal, found in the audit of November 30: the independent double review of 100 answer pairs; the comparison of the vLLM adapter against Transformers; beneficial-flip rates with intervals (counts are reported); a complete table of the 1,064 classified pairs (the raw answer files it follows from are tracked); a container image with a pinned digest (package versions and host details are pinned instead); and the pilot of the higher image budget (dropped before the freeze, see PROTOCOL section 2).
+- Four smaller commitments of the proposal, found in the audit of November 30: the independent double review of 100 answer pairs; the comparison of the vLLM adapter against Transformers; a container image with a pinned digest (package versions and host details are pinned instead); and the pilot of the higher image budget (dropped before the freeze, see PROTOCOL section 2). Two more that the audit found were supplied on November 30 as later outputs of `scripts/20_later_outputs.py`, without regenerating any frozen file: the complete table of the 1,064 classified pairs (`results/final/pairs_export.csv`) and the beneficial-flip rates with intervals (`results/final/beneficial_rates.json`).
 
 **Pending.**
 - Class presentation on December 1 or 3 and the slide file on Canvas by December 3; the demonstration video.
