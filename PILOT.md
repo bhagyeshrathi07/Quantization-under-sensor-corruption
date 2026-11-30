@@ -1,8 +1,8 @@
 # Runbook
 
-Setup, data, serving, runs, stability, profiling, and host notes. Written for the week 4–5 pilot and kept current; the week-5 gate results are in `manifests/gate_week5.md` and the protocol itself in `PROTOCOL.md`. Everything writes to `results/` and `manifests/`.
+Setup, data, serving, runs, stability, profiling, and host notes. Written for the week 4–5 pilot and updated through the GPU sessions of November 2026; the week-5 gate results are in `manifests/gate_week5.md` and the protocol itself in `PROTOCOL.md`. Everything writes to `results/` and `manifests/`.
 
-**Note, November 30, 2026.** The results of the final, profile, stability and development runs are now tracked in git. The Vast.ai instance used for the sessions of November 3 to 17 has been deleted, and the own INT4 checkpoint was not copied off it; the host commands below describe how the sessions were run and how a new instance would be set up.
+**Note, November 30, 2026.** The results of the final, profile, stability and development runs are now tracked in git. The Vast.ai instance used for the sessions of November 3 to 17 has been deleted, and the original INT4 checkpoint was not copied off it. The commands below are the historical session instructions. They are not yet a verified procedure for reproducing the frozen environment: the general setup path installs unpinned packages, while the frozen versions are recorded in `manifests/requirements_frozen.txt`.
 
 ## 0. One-time setup
 

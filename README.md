@@ -8,7 +8,7 @@
 
 ## Abstract
 
-Quantization reduces the precision of the numbers used inside a neural network, potentially reducing memory use and inference time. Average accuracy on a benchmark may stay almost unchanged after quantization while individual answers still change, and some of those changes turn a correct driving decision into an incorrect one. This project deploys one driving-scene vision-language model, Qwen2.5-VL-7B-Instruct, in vLLM at BF16 and at INT4, runs the same DriveBench questions through both, and identifies every case in which the full-precision model is correct but the quantized model changes the answer or the driving decision. We analyze these failures by driving task, answer format, the full-precision model's confidence margin, the number of camera views, and, as a stress test, a small set of sensor-corruption conditions. We measure the latency and memory savings that INT4 provides under matched serving settings, and, if time permits, test one simple mitigation: retaining a small set of sensitive decoder layers at BF16. The contribution is a reproducible, hardware-measured, paired failure analysis of a quantized driving VLM, extending prior work that reports only aggregate scores. The study runs on one rented RTX 4090 (24 GB) pinned for all measurements; SJSU's course HPC is the fallback, and no Jetson is required.
+Quantization reduces the precision of the numbers used inside a neural network, potentially reducing memory use and inference time. Average accuracy on a benchmark may stay almost unchanged after quantization while individual answers still change, and some of those changes turn a correct driving decision into an incorrect one. This project deploys one driving-scene vision-language model, Qwen2.5-VL-7B-Instruct, in vLLM at BF16 and at INT4, runs the same DriveBench questions through both, and identifies every case in which the full-precision model is correct but the quantized model changes the answer or the driving decision. We analyze these failures by driving task, answer format, the full-precision model's confidence margin, the number of camera views, and, as a stress test, a small set of sensor-corruption conditions. We measure the latency and memory savings that INT4 provides under matched serving settings. One simple mitigation, retaining a small set of sensitive decoder layers at BF16, was planned as an optional step and was not executed. The contribution is a hardware-measured, paired failure analysis of a quantized driving VLM, extending prior work that reports aggregate scores and example answers. The final measurements were made on one rented RTX 4090 (24 GB); no Jetson was used.
 
 ## Repository contents
 
@@ -22,10 +22,10 @@ Working documents:
 
 | File | Purpose |
 |---|---|
-| [PROTOCOL.md](PROTOCOL.md) | Exact execution protocol: checkpoints, serving flags, prompt, scoring rules, flip classes, statistics, record schema, provenance and freeze mechanics. Ready for the core freeze since November 6; the judge protocol is frozen separately. |
+| [PROTOCOL.md](PROTOCOL.md) | Exact execution protocol: checkpoints, serving flags, prompt, scoring rules, flip classes, statistics, record schema, provenance and freeze mechanics. The core freeze was written on November 8 and the VQA amendment freeze on November 17; the judge protocol was to be frozen separately and never was, because the calibration was not accepted. |
 | [REPORT.md](REPORT.md) | The report: question, method, results (decision flips, the margin contrast, deployment profile, free-text evidence), discussion, limitations, reproducibility. |
 | [PILOT.md](PILOT.md) | Runbook: setup, data, serve, smoke test, runs, stability, profile, Vast.ai and HPC notes. |
-| [TEAM_REVIEW.md](TEAM_REVIEW.md) | Summary for teammates of the scope change, every decision and its reason, and the items that still need sign-off. |
+| [TEAM_REVIEW.md](TEAM_REVIEW.md) | Summary for teammates of the scope change, every decision and its reason, and the items that needed sign-off at the time (history; see its closure note). |
 | [manifests/gate_week5.md](manifests/gate_week5.md) | Week-5 baseline gate: pilot measurements and the findings that changed the protocol. |
 
 Code (package `qflip`, Python 3.12, vLLM):
@@ -63,7 +63,7 @@ scripts/07_profile.py              TTFT, latency percentiles, decode tok/s, peak
 scripts/08_judge_vqa.py            VQA rubric judge (released prompts, settings hashed into each record, --compat-check, replicates), resumable sidecars
 scripts/09_tables.py               markdown tables T1-T7 from the 05, 07 and 06 JSON outputs
 scripts/10_build_label_sheet.py    blind label sheet for the judge calibration (development answers under the core freeze only; one item per VQA answer, shuffled; one copy per labeller; key kept apart; never overwritten)
-scripts/11_calibrate_judge.py      --labels-only: pre-discussion agreement and Fleiss' kappa from the label columns alone (consensus columns not read); full: decision 4 against the consensus labels on the rows every labeller reached (issued items, sheet order, displayed text and answers bound by digest; agreement curve, leave-one-scene-out acceptance on judge.acceptance as exact fractions, sensitivity rows)
+scripts/11_calibrate_judge.py      --labels-only: pre-discussion agreement and Fleiss' kappa from the label columns alone (consensus columns not read); full: decision 4 against the consensus labels on the items whose assigned labellers have finished (one human per item under manifests/judge_label_sheet_2026-11-17.assignment.json, every labeller on every item when there is no assignment; issued items, sheet order, displayed text and answers bound by digest; agreement curve, leave-one-scene-out acceptance on judge.acceptance as exact fractions, sensitivity rows)
 scripts/12_merge_label_copies.py   merge the labellers' copies into the master sheet (same items, order and text; conflicts refused)
 config/explore_512tok.yaml         exploratory copy of the pilot config at the released 512-token decoding length (manifests/explore_512tok_2026-11-16.md); never study data
 config/vqa512.yaml                 the VQA amendment: pilot config with max_tokens 512, frozen separately (freeze_config.py --amendment vqa512); 03/05/08/10/11 take --amendment vqa512, run_matrix.sh AMENDMENT=vqa512
@@ -107,7 +107,7 @@ tests/                             130 offline unit tests (pytest)
 - Class presentation on December 1 or 3 and the slide file on Canvas by December 3; the demonstration video.
 - The reproduction from a fresh checkout by a teammate.
 - The final report in LaTeX conference format, due December 15.
-- The rented GPU instance has been deleted. The own INT4 checkpoint was not archived: its recipe, tool versions, calibration list and fingerprint are in `manifests/`, so every table and figure can be regenerated from the saved answers, but rerunning inference needs a rebuilt checkpoint, and it has not been tested whether a rebuild reproduces the recorded fingerprint.
+- The rented GPU instance has been deleted, and the original INT4 checkpoint was lost with it. Its recipe, tool versions, calibration list and fingerprint are in `manifests/`, but an exact rebuild has not been verified. The numerical tables and the figure can be recomputed from the retained answers, judge replies, labels, profiling records and manifests; rerunning inference needs a rebuilt checkpoint.
 
 ### History (dated notes, oldest first)
 
@@ -133,6 +133,6 @@ tests/                             130 offline unit tests (pytest)
 
 **Judge calibration, November 22 and 23** ([manifests/judge_calibration_2026-11-22.md](manifests/judge_calibration_2026-11-22.md)): one human per item plus two model labellers as the second opinion, consensus on all 262 items (22 correct after one correction); the judge is not accepted (held-out recall on human-correct items 0.59, 13 of 22, bar 0.60). VQA stays unassessed by the judge; the human labels are the VQA evidence; no final VQA run, no matrix judging; no second judge attempt (decided November 23). The amendment sequence's judge-freeze and final-run steps are superseded.
 
-The open team decisions listed in [TEAM_REVIEW.md](TEAM_REVIEW.md) (section 8 and the October 19 addendum) were settled by the core freeze of November 8; that file is kept as history.
+The core technical defaults among the open decisions listed in [TEAM_REVIEW.md](TEAM_REVIEW.md) (section 8 and the October 19 addendum) were adopted for the core freeze of November 8. Later judge decisions are recorded in `manifests/judge_decisions_2026-11-13.md`, and the current status is the section above; that file is kept as history.
 
 Pilot results (`results/pilot/`, 152 KB) are tracked so teammates can run `05_compare_flips.py` on them. The final, profile, stability and development results are tracked as well; only the 512-token exploration files (`results/explore_512tok/`) and scratch runs stay untracked.
