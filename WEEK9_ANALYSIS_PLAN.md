@@ -2,6 +2,8 @@
 
 **Date:** November 4, 2026 (v1 November 4, reviewed twice the same day). **Author:** Ronak. **Status:** v2 for approval. Implementation and the freeze wait until this version is accepted.
 
+**Closure note, November 30, 2026.** This plan was carried out; the status "v2 for approval" above is historical. Steps 1 to 5 were committed between November 4 and 6, the core freeze was written on November 8, and the GPU session and the analysis of steps 7 and 8 were done on November 7 and 8 (`manifests/session2_2026-11-08.md`). Two items did not end as planned here: the judge protocol freeze of section 5.2 was never written, because the calibration was not accepted on November 22 and 23 (`manifests/judge_calibration_2026-11-22.md`), and the final-scene double review of 100 answer pairs that section 7 item 3 keeps from the proposal was not carried out. Current status: `README.md`.
+
 **Order:** code fixes and tests → core freeze → GPU measurements on frozen settings → analysis. The freeze locks decisions; completed measurements gate analysis, not the freeze.
 
 ## What changed from v1

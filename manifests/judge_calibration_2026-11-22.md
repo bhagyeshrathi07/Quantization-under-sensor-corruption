@@ -40,4 +40,4 @@ What is verified about the model labellers: every saved prompt holds the guide v
 ## What follows
 
 - Report: VQA unassessed by the judge. The VQA evidence is human-adjudicated, model-assisted labels on the clean development answers: 131 paired questions across 26 scenes, both precisions, with per-cell and per-precision counts and paired flips; it says nothing about the final set or the corrupted conditions. The cap finding (`explore_512tok_2026-11-16.md`) and this calibration are the account of why.
-- No GPU work remains for VQA. The remaining work is tables, the side-study paragraph, the failure examples, and the write-up.
+- No GPU work remains for VQA. The remaining work is tables, the side-study paragraph, the failure examples, and the write-up. (Status November 30, 2026: the tables, the failure-example list and the report draft were completed on November 23; current status in `README.md`.)

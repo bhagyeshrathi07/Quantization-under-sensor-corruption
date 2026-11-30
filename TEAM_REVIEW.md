@@ -1,5 +1,7 @@
 # Team review: scope change and decisions (September 29 – October 1, 2026; addenda October 19, 20, and November 3)
 
+**Closure note, November 30, 2026.** This file is history. The items in section 8 and in the "Open items, updated" list were settled by the core freeze of November 8 (`PROTOCOL.md`, `manifests/config_frozen.yaml`): conditions clean, LowLight, Fog and NoImage; multiple-choice accuracy as the primary score under the strict letter rule, with the released rule as a secondary score; originals with the token cap at `max_pixels` 200704 (the higher budget was not piloted); coverage minimum of 30 questions and 10 scenes; energy not measured. One statement below is superseded: the row in section 4 that says the paired bootstrap "replaces the Bonferroni family machinery" predates the week-9 plan, and the final analysis uses five pre-registered contrasts with a Bonferroni adjustment (`WEEK9_ANALYSIS_PLAN.md` section 4, `PROTOCOL.md` section 9). Current status: `README.md`.
+
 For Bhagyesh and Akshay. This summarizes what happened after the professor reviewed our September 8 proposal, what was changed in the repo, what has been built so far, and what still needs your sign-off. Read the "Decisions that need your confirmation" section first if you are short on time.
 
 ## 1. The project in one paragraph

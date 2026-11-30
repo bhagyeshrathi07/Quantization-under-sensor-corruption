@@ -1,6 +1,6 @@
 # Quantization-Induced Decision Failures in a Driving Vision-Language Model: A Paired BF16-versus-INT4 Deployment Study
 
-CMPE 249, San José State University, Fall 2026. Ronak Patel, Bhagyesh Rathi, Akshay Kumar. Draft of November 23, 2026. Core protocol frozen November 8, 2026; judge calibration closed November 23. Repository: `github.com/bhagyeshrathi07/Quantization-under-sensor-corruption` (the code and result revision at submission: pending, to be recorded in the README).
+CMPE 249, San José State University, Fall 2026. Ronak Patel, Bhagyesh Rathi, Akshay Kumar. Draft of November 23, 2026; status statements in Sections 4.5 and 7 updated November 30. Core protocol frozen November 8, 2026; judge calibration closed November 23. Repository: `github.com/bhagyeshrathi07/Quantization-under-sensor-corruption` (the code and result revision at submission: pending, to be recorded in the README).
 
 ## Abstract
 
@@ -129,7 +129,7 @@ Two of the 55 harmful flips, from `results/final/failure_examples.md` (lowest BF
 1. Perception MCQ, clean, margin 0.000. "What is the moving status of object <c1, CAM_FRONT, 0.30, 0.54>?" Options: A going ahead (correct), B turn left, C turn right. BF16 put 0.34 on A, 0.34 on B and 0.27 on C and answered A. INT4 answered C, and its explanation then argues that the vehicle "seems to be moving straight ahead" before concluding "C. Turn right": the letter and the explanation disagree. Under the declared letter scorer this is a harmful flip; the text does not show a changed motion judgment.
 2. Behavior MCQ, Fog, margin 0.000. "Predict the behavior of the ego vehicle." Options: A steering right, slowly; B slightly steering right, slowly (correct); C steering left, normal speed; D steering right, very fast. BF16 put 0.29 on B and 0.29 on C and answered B; INT4 answered A.
 
-Twelve such examples are selected in the repository with caps per cell and condition; their camera images are on the GPU host and are to be added to the submission.
+Twelve such examples are selected in the repository with caps per cell and condition; their camera images are not stored in the repository (41 files: 9 clean nuScenes frames, 19 Fog and 13 LowLight frames of the DriveBench release). The rented GPU instance that held copies has been deleted, so the images needed for the submission are to be fetched again from the public sources.
 
 ## 5. Discussion
 
@@ -153,7 +153,9 @@ The free-text part of the study did not reach a verdict, and the reasons are a m
 
 The repository records every setting with its frozen value (`PROTOCOL.md`, `manifests/config_frozen.yaml`, `manifests/config_frozen_vqa512.yaml`). Every result file carries a provenance sidecar, and the analysis refuses files that do not match the freeze. From the raw answer files, the judge replies, the label sheets, the profiling logs and the manifests, the scripts regenerate every table and figure: `05_compare_flips.py --contrasts` (flip analysis and intervals), `07_profile.py --report` (profile), `06_stability.py --report` (stability floor), `09_tables.py` (tables T1 to T7), `17_vqa_tables.py` (free-text tables), `18_failure_examples.py` (examples) and `19_figures.py` (Figure 1). The offline test suite (130 tests) covers the flip classification, the bootstrap and contrasts, the provenance and freeze guards, the judge pipeline and the labelling tools. The judge decisions, the labelling guide, the amendment and the calibration are documented in dated notes under `manifests/`, including every reviewer finding and its resolution.
 
-Status of the deliverables promised in the proposal: the BF16/INT4 pair, the 8-run matrix, the profiling and the stability floor are complete; the free-text scoring stopped at the calibration gate as described; the failure explorer was not built (the examples are a generated list); mitigation was not executed; the reproduction from a fresh checkout is pending at the time of this draft.
+Status of the deliverables promised in the proposal, as of November 30, 2026: the BF16/INT4 pair, the 8-run matrix, the profiling and the stability floor are complete; the free-text scoring stopped at the calibration gate as described; the failure explorer was not built (the examples are a generated list); mitigation was not executed. Six smaller commitments of the proposal were not carried out: the independent double review of 100 answer pairs including apparent harmful flips (the 262 labelled development answers served the judge calibration and are a different task); a comparison of the vLLM adapter against Transformers on a handful of questions; beneficial-flip rates with bootstrap intervals (the counts are reported); a complete table of the 1,064 classified pairs (the raw answer files from which it follows are in the repository); a container image with a pinned digest (package versions and host details are pinned instead); and the pilot of a higher image budget (`max_pixels` 401,408), dropped before the freeze because it would have required a new calibration.
+
+The rented GPU instance has since been deleted, and the own INT4 checkpoint was not archived. Its recipe, tool versions, calibration list and fingerprint are recorded, so the tables and figures can be regenerated from the saved answers; rerunning inference requires rebuilding the checkpoint, and it has not been tested whether a rebuild reproduces the recorded fingerprint. The reproduction from a fresh checkout is pending.
 
 ## 8. Conclusion
 
