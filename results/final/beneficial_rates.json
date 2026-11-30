@@ -1,0 +1,225 @@
+{
+  "label": "beneficial-flip rate F_b: a metric planned in the proposal (section 5.1), implemented after the primary analysis; exploratory",
+  "created": "2026-11-30T10:51:11-0800",
+  "script": "scripts/20_later_outputs.py",
+  "code_revision": "2f430eba5acfc136c915214fc4b1da553424f595",
+  "code_dirty": false,
+  "primary_analysis": "the primary analysis under the core freeze of November 8, 2026 (results/final/compare.json, not regenerated)",
+  "inputs": {
+    "results/final/bf16_clean.jsonl": "8b57de59328bdb668b6d818db3d247d9990f6d30b1aa2332c9a7843437a87059",
+    "results/final/int4_clean.jsonl": "a5e6c982906ac97b2b5e751017e0e9c3b3e9633b28346ed64fc484723ded35ad",
+    "results/final/bf16_NoImage.jsonl": "b44601b063f851e288ca3dff3b31d7e10ff5fca1cfc49512dcbd49e99885debe",
+    "results/final/int4_NoImage.jsonl": "a67607ad546af7e1eafa355d4f1c4333119d9d9ded9efc32621c33197f6e4964",
+    "results/final/bf16_LowLight.jsonl": "a840da5bfebc5b0cd402c2eddc7204aa32a8075c017628d04f44b5439f9bfd2c",
+    "results/final/int4_LowLight.jsonl": "d79b40a79406e2bce83756a567b4f5446947dd65c31666870d2ff84f34fb8380",
+    "results/final/bf16_Fog.jsonl": "5f5836f057c7a79448a4c9b00de3893064247a242d5a12b5ced241e8702f345b",
+    "results/final/int4_Fog.jsonl": "9629fcbdd73a2c4767866fc3fc1252ed63d9560087abe441d1b2edf00b1a0920"
+  },
+  "input_split": "final",
+  "frozen": {
+    "date": "2026-11-08T00:06:06+00:00",
+    "git_commit": "7dfd13889e92f943ebae6d4792ccc597e6dcaa9d",
+    "git_dirty": false,
+    "protocol_snapshot": "manifests/PROTOCOL_frozen.md",
+    "requirements_file": "manifests/requirements_frozen.txt",
+    "requirements_sha256": "7a6db2399fabc8f57c7564fb06dd7774b5e22531a9bb503469af08fe661d5bc6",
+    "split_sha256": "4f450077b5d1809652b5a69ef58408378751e6f87cc089258375644b225979fb",
+    "exclusions_sha256": "9a26a05ec3e2b1da947628f84a176f6f70aece7950a579193fbf1a533902512f",
+    "annotations_sha256": "50ee8295313b70810bdd7f04d4953b5f5d5d45b2da1a291e87fc108b4df270de",
+    "prompt_sha256": "24044483e7f02a628e8f17dfc8a1f54aafbcb43e98d0b5e53e7815c415d6fbd3",
+    "core_config_sha256": "b16bd628eae2e112909e489df0f08219c2951858c460a93f4b668cb2d73b8950",
+    "protocol_snapshot_sha256": "cbeb1c6ffc9c9c1e84a226ee948ab9b76c5f6ac5086d93a5c72547208f931996"
+  },
+  "definition": "beneficial flips (BF16 incorrect, INT4 correct) divided by the pairs BF16 answered incorrectly; null when that count is zero",
+  "settings": {
+    "n_boot": 2000,
+    "seed": 0,
+    "alpha": 0.05,
+    "margin_edges": [
+      0.25,
+      0.5
+    ],
+    "min_questions": 30,
+    "min_scenes": 10,
+    "resampling": "scenes with replacement, all pairs of a drawn scene kept together across questions and conditions (as qflip.flips.bootstrap_scenes); draws with no BF16-incorrect pair are left out and counted in defined_draws"
+  },
+  "notes": "With no observed beneficial flips, the empirical bootstrap interval is degenerate at zero. This does not establish a zero population rate or provide an informative upper bound. `assessed` is the coverage rule of the primary analysis alone (questions and scenes); a group below it gets no interval, and the rate of an assessed group is null when BF16 was incorrect on none of its pairs.",
+  "overall": {
+    "label": "all",
+    "n": 1064,
+    "scenes": 116,
+    "ref_incorrect": 640,
+    "beneficial": 21,
+    "beneficial_rate": 0.0328125,
+    "ci95": [
+      0.0182648401826484,
+      0.050793650793650794
+    ],
+    "defined_draws": 2000,
+    "assessed": true
+  },
+  "groups": {
+    "condition": [
+      {
+        "label": "Fog",
+        "n": 266,
+        "scenes": 116,
+        "ref_incorrect": 150,
+        "beneficial": 6,
+        "beneficial_rate": 0.04,
+        "ci95": [
+          0.013157894736842105,
+          0.07482993197278912
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "LowLight",
+        "n": 266,
+        "scenes": 116,
+        "ref_incorrect": 159,
+        "beneficial": 5,
+        "beneficial_rate": 0.031446540880503145,
+        "ci95": [
+          0.006756756756756757,
+          0.06040268456375839
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "NoImage",
+        "n": 266,
+        "scenes": 116,
+        "ref_incorrect": 171,
+        "beneficial": 6,
+        "beneficial_rate": 0.03508771929824561,
+        "ci95": [
+          0.011363636363636364,
+          0.0641025641025641
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "clean",
+        "n": 266,
+        "scenes": 116,
+        "ref_incorrect": 160,
+        "beneficial": 4,
+        "beneficial_rate": 0.025,
+        "ci95": [
+          0.005780346820809248,
+          0.05194805194805195
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      }
+    ],
+    "cell": [
+      {
+        "label": "behavior/MCQ",
+        "n": 532,
+        "scenes": 116,
+        "ref_incorrect": 342,
+        "beneficial": 18,
+        "beneficial_rate": 0.05263157894736842,
+        "ci95": [
+          0.025974025974025976,
+          0.08630952380952381
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "perception/MCQ",
+        "n": 532,
+        "scenes": 116,
+        "ref_incorrect": 298,
+        "beneficial": 3,
+        "beneficial_rate": 0.010067114093959731,
+        "ci95": [
+          0.0,
+          0.023809523809523808
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      }
+    ],
+    "margin": [
+      {
+        "label": "[0,0.25)",
+        "n": 524,
+        "scenes": 112,
+        "ref_incorrect": 305,
+        "beneficial": 21,
+        "beneficial_rate": 0.06885245901639345,
+        "ci95": [
+          0.03785488958990536,
+          0.10452961672473868
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "[0.25,0.5)",
+        "n": 333,
+        "scenes": 101,
+        "ref_incorrect": 171,
+        "beneficial": 0,
+        "beneficial_rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "[0.5,1]",
+        "n": 207,
+        "scenes": 61,
+        "ref_incorrect": 164,
+        "beneficial": 0,
+        "beneficial_rate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      }
+    ],
+    "n_views": [
+      {
+        "label": "1",
+        "n": 532,
+        "scenes": 116,
+        "ref_incorrect": 298,
+        "beneficial": 3,
+        "beneficial_rate": 0.010067114093959731,
+        "ci95": [
+          0.0,
+          0.023809523809523808
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      },
+      {
+        "label": "6",
+        "n": 532,
+        "scenes": 116,
+        "ref_incorrect": 342,
+        "beneficial": 18,
+        "beneficial_rate": 0.05263157894736842,
+        "ci95": [
+          0.025974025974025976,
+          0.08630952380952381
+        ],
+        "defined_draws": 2000,
+        "assessed": true
+      }
+    ]
+  }
+}

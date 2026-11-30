@@ -1,0 +1,75 @@
+{
+  "label": "complete table of the classified MCQ pairs: a later export of the classifications of the primary analysis, not a new analysis",
+  "created": "2026-11-30T10:51:11-0800",
+  "script": "scripts/20_later_outputs.py",
+  "code_revision": "2f430eba5acfc136c915214fc4b1da553424f595",
+  "code_dirty": false,
+  "primary_analysis": "the primary analysis under the core freeze of November 8, 2026 (results/final/compare.json, not regenerated)",
+  "inputs": {
+    "results/final/bf16_clean.jsonl": "8b57de59328bdb668b6d818db3d247d9990f6d30b1aa2332c9a7843437a87059",
+    "results/final/int4_clean.jsonl": "a5e6c982906ac97b2b5e751017e0e9c3b3e9633b28346ed64fc484723ded35ad",
+    "results/final/bf16_NoImage.jsonl": "b44601b063f851e288ca3dff3b31d7e10ff5fca1cfc49512dcbd49e99885debe",
+    "results/final/int4_NoImage.jsonl": "a67607ad546af7e1eafa355d4f1c4333119d9d9ded9efc32621c33197f6e4964",
+    "results/final/bf16_LowLight.jsonl": "a840da5bfebc5b0cd402c2eddc7204aa32a8075c017628d04f44b5439f9bfd2c",
+    "results/final/int4_LowLight.jsonl": "d79b40a79406e2bce83756a567b4f5446947dd65c31666870d2ff84f34fb8380",
+    "results/final/bf16_Fog.jsonl": "5f5836f057c7a79448a4c9b00de3893064247a242d5a12b5ced241e8702f345b",
+    "results/final/int4_Fog.jsonl": "9629fcbdd73a2c4767866fc3fc1252ed63d9560087abe441d1b2edf00b1a0920"
+  },
+  "input_split": "final",
+  "frozen": {
+    "date": "2026-11-08T00:06:06+00:00",
+    "git_commit": "7dfd13889e92f943ebae6d4792ccc597e6dcaa9d",
+    "git_dirty": false,
+    "protocol_snapshot": "manifests/PROTOCOL_frozen.md",
+    "requirements_file": "manifests/requirements_frozen.txt",
+    "requirements_sha256": "7a6db2399fabc8f57c7564fb06dd7774b5e22531a9bb503469af08fe661d5bc6",
+    "split_sha256": "4f450077b5d1809652b5a69ef58408378751e6f87cc089258375644b225979fb",
+    "exclusions_sha256": "9a26a05ec3e2b1da947628f84a176f6f70aece7950a579193fbf1a533902512f",
+    "annotations_sha256": "50ee8295313b70810bdd7f04d4953b5f5d5d45b2da1a291e87fc108b4df270de",
+    "prompt_sha256": "24044483e7f02a628e8f17dfc8a1f54aafbcb43e98d0b5e53e7815c415d6fbd3",
+    "core_config_sha256": "b16bd628eae2e112909e489df0f08219c2951858c460a93f4b668cb2d73b8950",
+    "protocol_snapshot_sha256": "cbeb1c6ffc9c9c1e84a226ee948ab9b76c5f6ac5086d93a5c72547208f931996"
+  },
+  "rows": 1064,
+  "key": [
+    "question_id",
+    "condition"
+  ],
+  "fields": [
+    "question_id",
+    "condition",
+    "scene_token",
+    "frame_token",
+    "task",
+    "format",
+    "n_views",
+    "reference",
+    "bf16_letter",
+    "int4_letter",
+    "bf16_correct",
+    "int4_correct",
+    "flip",
+    "bf16_margin",
+    "int4_margin",
+    "bf16_margin_bin",
+    "bf16_answer",
+    "int4_answer"
+  ],
+  "flip_counts": {
+    "harmful": 55,
+    "beneficial": 21,
+    "neutral_change": 55,
+    "unchanged": 933
+  },
+  "rows_per_condition": {
+    "clean": 266,
+    "NoImage": 266,
+    "LowLight": 266,
+    "Fog": 266
+  },
+  "margin_edges": [
+    0.25,
+    0.5
+  ],
+  "notes": "UTF-8 CSV; answer texts contain line breaks inside quoted fields, so count records with a CSV reader, not lines. Letters and correctness follow the strict letter-first rule; margins are the first-token probability of the top option letter minus the second, per precision; bf16_margin_bin uses the frozen bin edges"
+}
