@@ -1,34 +1,243 @@
 # Quantization-Induced Decision Failures in a Driving Vision-Language Model: A Paired BF16-versus-INT4 Deployment Study
 
-**Institution:** San Jose State University (SJSU)  
-**Team:** Ronak, Bhagyesh, and Akshay  
-**Track:** System / Deployment (supported by experimental research)  
-**Duration:** 14 weeks  
-**Prepared:** September 8, 2026. **Revised:** September 29, 2026, after instructor feedback. **Status updated:** November 30, 2026.
+CMPE 249, Fall 2026, San José State University. Track: System / Deployment. Team: Ronak Patel, Bhagyesh Rathi, Akshay Kumar.
 
-## Abstract
-
-Quantization reduces the precision of the numbers used inside a neural network, potentially reducing memory use and inference time. Average accuracy on a benchmark may stay almost unchanged after quantization while individual answers still change, and some of those changes turn a correct driving decision into an incorrect one. This project deploys one driving-scene vision-language model, Qwen2.5-VL-7B-Instruct, in vLLM at BF16 and at INT4, runs the same DriveBench questions through both, and identifies every case in which the full-precision model is correct but the quantized model changes the answer or the driving decision. We analyze these failures by driving task, answer format, the full-precision model's confidence margin, the number of camera views, and, as a stress test, a small set of sensor-corruption conditions. We measure the latency and memory savings that INT4 provides under matched serving settings. One simple mitigation, retaining a small set of sensitive decoder layers at BF16, was planned as an optional step and was not executed. The contribution is a hardware-measured, paired failure analysis of a quantized driving VLM, extending prior work that reports aggregate scores and example answers. The final measurements were made on one rented RTX 4090 (24 GB); no Jetson was used.
-
-## Repository contents
-
-| Course item | File |
+| | |
 |---|---|
-| B. Literature & SOTA Survey | [B_LITERATURE_SURVEY.md](B_LITERATURE_SURVEY.md) |
-| C. Project Proposal | [C_PROJECT_PROPOSAL.md](C_PROJECT_PROPOSAL.md) |
-| D. AI Novelty & Feasibility Audit | [D_AI_NOVELTY_FEASIBILITY_AUDIT.md](D_AI_NOVELTY_FEASIBILITY_AUDIT.md) |
+| Final report | LaTeX source in [report/main.tex](report/main.tex) (IEEE conference format, all figures drawn as vector graphics) |
+| Demo video | [Demo video](#demo-video) |
+| Recompute the tables and the figure | [REPRODUCE.md](REPRODUCE.md): about 15 minutes on a laptop, no GPU |
 
-Working documents:
+## What this project is
+
+Four-bit quantization of a vision-language model usually costs only a few points of benchmark accuracy. This project asks what that average hides for a driving assistant. We serve Qwen2.5-VL-7B-Instruct at 16-bit precision (BF16) and as our own 4-bit AWQ checkpoint (INT4) in vLLM on one RTX 4090, send both models the same DriveBench questions under clean, no-image, low-light and fog conditions, and pair their answers question by question.
+
+A *harmful flip* is a question that the BF16 model answered correctly and the INT4 model did not. "Correct" means matching the benchmark's reference answer; no driving outcome was measured. The *margin* is the gap between the probabilities the BF16 model gives to its two most likely answer letters.
+
+## Main results
+
+Final run of November 8, 2026: 838 questions from 116 held-out scenes, 1,064 multiple-choice answer pairs over the four conditions.
+
+| Measurement | BF16 | INT4 |
+|---|---|---|
+| Multiple-choice accuracy (1,064 pairs) | 39.8% (424 correct) | 36.7% (390 correct) |
+| Peak GPU memory | 19,400 MiB | 10,292 MiB (46.9% less) |
+| Median latency per question | 2.10 s | 0.88 s (2.4 times faster) |
+| Decode speed | 63.3 tokens/s | 168.4 tokens/s |
+
+- **The average hides lost answers.** Of the 424 answers BF16 had right, 55 were wrong under INT4: a harmful-flip rate of 13.0% (95% interval 9.6% to 16.8%). In the other direction, 21 wrong answers became right, and 55 changed from one wrong answer to another.
+- **The lost answers were the close calls.** This is the one pre-registered contrast that was detected. On clean images, INT4 lost 15 of the 47 correct answers whose BF16 margin was below 0.25, and 0 of the 59 with a larger margin (difference 0.319, adjusted 99% interval 0.140 to 0.512).
+- **Not resolved.** The four other pre-registered contrasts (task, and each image condition against clean) did not exclude zero.
+- **Free-text questions.** The LLM judge failed its pre-registered validation (it recognised 13 of 22 answers that the human labellers marked correct; the bar was 0.60). The free-text answers are therefore reported from human labels on 262 development answers only, and the final-set free-text answers remain unscored.
+- **Not done.** The optional mitigation (keeping the most sensitive decoder layers at 16 bits) was not executed.
+
+All tables are in [results/final/tables.md](results/final/tables.md); the figure is [results/final/figures/fh_by_margin.svg](results/final/figures/fh_by_margin.svg).
+
+## Demo video
+
+Link: to be added.
+
+## Project structure
+
+```
+README.md                      this file
+REPRODUCE.md                   step-by-step recomputation of the tables and the figure from a fresh clone
+HISTORY.md                     dated working notes, September to November 2026
+report/main.tex                final report, LaTeX
+REPORT.md                      earlier Markdown draft of the report (November 23, 2026)
+PROTOCOL.md                    execution protocol: serving flags, prompt, scoring rules, statistics, freeze
+PILOT.md                       runbook of the GPU sessions: setup, data, serving, runs, profiling
+B_LITERATURE_SURVEY.md         course item B
+C_PROJECT_PROPOSAL.md          course item C
+D_AI_NOVELTY_FEASIBILITY_AUDIT.md   course item D
+TEAM_REVIEW.md, WEEK9_ANALYSIS_PLAN.md   decision records (history)
+config/                        pilot.yaml (every setting in one place), vqa512.yaml (512-token amendment)
+prompt.txt                     DriveBench system prompt, verbatim
+src/qflip/                     the Python package: DriveBench adapter, vLLM client, pairing and flip classes,
+                               scene bootstrap, planned contrasts, judge, provenance records, freeze guards
+scripts/                       pipeline steps 00 to 20, data downloads, quantization, the run-matrix driver
+tests/                         147 offline unit tests (pytest)
+manifests/                     frozen configuration and protocol, scene split, quantization recipe,
+                               serving manifests, GPU session notes, label sheets, labelling guide
+results/                       recorded answers and analysis outputs (see "Results in this repository")
+logs/                          selected run logs
+video/                         storyboard of the demo video
+requirements-analysis.txt      pinned packages for the analysis and the tests
+pyproject.toml                 package definition
+```
+
+A file-by-file description of `src/qflip/` and `scripts/` is at the [end of this page](#code-reference).
+
+## Environment setup
+
+### A. Analysis and tests (any laptop, no GPU)
+
+Needs `git`, Python 3.12 (other versions from 3.10 may work but were not tried) and a `bash` or `zsh` terminal (Linux, macOS, or WSL on Windows).
+
+```bash
+git clone https://github.com/bhagyeshrathi07/Quantization-under-sensor-corruption.git
+cd Quantization-under-sensor-corruption
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-analysis.txt
+python -m pip install --no-deps -e .
+python scripts/download_drivebench.py --json-only    # benchmark question files only: about 31 MB, no images
+```
+
+The last line is needed because the frozen configuration records the fingerprint of the benchmark's question file, and the tests and analysis scripts check it.
+
+### B. Running the models (one 24 GB GPU)
+
+The study used one rented NVIDIA RTX 4090 with vLLM 0.33.0, PyTorch 2.14.0 (CUDA 13.0 build) and Transformers 5.20.2. The INT4 checkpoint was built in a separate environment with llm-compressor 0.15.0. The complete package list of the serving environment is in [manifests/requirements_frozen.txt](manifests/requirements_frozen.txt), and the host is described in [manifests/machine.txt](manifests/machine.txt).
+
+The setup commands used in the GPU sessions are in [PILOT.md](PILOT.md), section 0. They are a record of what was run. Rebuilding the frozen environment on a new machine from these files has not been verified.
+
+## How to run
+
+### 1. Tests
+
+```bash
+python -m pytest -q
+```
+
+Expected: `147 passed`.
+
+### 2. Check that your copy matches the frozen study configuration
+
+```bash
+python scripts/freeze_config.py --check
+python scripts/freeze_config.py --check --amendment vqa512
+```
+
+Expected: `freeze check passed` twice.
+
+### 3. Recompute the main analysis from the recorded answers
+
+```bash
+mkdir -p ../qflip_repro_out
+F=results/final
+python scripts/05_compare_flips.py \
+  $F/{bf16,int4}_clean.jsonl $F/{bf16,int4}_NoImage.jsonl \
+  $F/{bf16,int4}_LowLight.jsonl $F/{bf16,int4}_Fog.jsonl \
+  --contrasts --by cell n_views margin condition --out ../qflip_repro_out/compare.json
+```
+
+This takes about 10 seconds. The first summary line reads:
+
+```
+all   n=1064 scenes=116  acc 0.398->0.367 ...  harm=55 ben=21 neut=55  F_h=0.130 [0.096, 0.168]
+```
+
+and the written file is byte-identical to [results/final/compare.json](results/final/compare.json). The output goes outside the repository on purpose: the committed result files are the frozen record and are never regenerated in place.
+
+Every other output (deployment profile, stability, tables T1 to T7, the figure, the failure examples, the judge calibration, the free-text tables) has its command in [REPRODUCE.md](REPRODUCE.md), together with the comparison against the committed files.
+
+### 4. Run the models again (GPU)
+
+This is the sequence that produced the results. It needs the full data (section "Datasets and checkpoints") and a rebuilt INT4 checkpoint, and it has not been re-run since the GPU instance was deleted.
+
+```bash
+python scripts/download_drivebench.py              # question files and DriveBench.zip (7.2 GB, corrupted images)
+python scripts/download_clean_images.py            # clean nuScenes keyframes from the public mirror
+
+# INT4 checkpoint, in its own environment (about 8 minutes on the RTX 4090)
+uv venv .venv-quant --python 3.12 && VIRTUAL_ENV=$PWD/.venv-quant uv pip install -e ".[quant]"
+TOKENIZERS_PARALLELISM=false .venv-quant/bin/python scripts/quantize_awq.py
+
+DRY_RUN=1 bash scripts/run_matrix.sh               # prints the 8 runs: 2 precisions x 4 conditions
+INT4_MODEL=checkpoints/qwen2.5-vl-7b-awq-w4a16-g128 bash scripts/run_matrix.sh
+```
+
+`run_matrix.sh` starts the vLLM server for one precision, runs every condition, stops the server, and repeats for the other precision. Serving flags, the prompt and the scoring rules are specified in [PROTOCOL.md](PROTOCOL.md); the session-by-session commands are in [PILOT.md](PILOT.md).
+
+## Datasets and checkpoints
+
+No camera image and no model weight is stored in this repository. The scripts fetch them from the public sources below.
+
+| Item | Source | Use in this study |
+|---|---|---|
+| DriveBench questions (`drivebench-test.json`: 1,461 questions, 174 scenes) | Hugging Face dataset [drive-bench/arena](https://huggingface.co/datasets/drive-bench/arena) | All runs. Fetched by `scripts/download_drivebench.py`. |
+| DriveBench corrupted images (`DriveBench.zip`, 7.2 GB) | [Google Drive file](https://drive.google.com/file/d/1_MqbX1oXH9S55eC0r_rZvvaoAD5GVOyW/view) named in the DriveBench data instructions | Low-light and fog conditions. Fetched by the same script. |
+| DriveBench code, rubric prompts and scene descriptions | [worldbench/DriveBench](https://github.com/worldbench/DriveBench), [drive-bench/toolkit](https://github.com/drive-bench/toolkit) | Prompt, scoring rules, judge templates. |
+| Clean camera frames (nuScenes keyframes) | [nuScenes](https://www.nuscenes.org/); public mirror `s3://motional-nuscenes` on the AWS Open Data registry (no account, CC BY-NC-SA 4.0) | Clean condition. Fetched by `scripts/download_clean_images.py`. |
+| Base model, BF16 | [Qwen/Qwen2.5-VL-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct), revision `cc594898137f460bfe9f0759e9844b3ce807cfb5` | The reference model, and the source of our INT4 checkpoint. |
+| Official AWQ checkpoint | [Qwen/Qwen2.5-VL-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct-AWQ) | Pilot and reference measurements only (`results/reference_official/`). Not study data. |
+| **Our INT4 checkpoint** (AWQ, 4-bit weights, 16-bit activations, group size 128) | **Not available.** | See below. |
+
+**The study's INT4 checkpoint no longer exists.** It was built on November 3, 2026 on a rented GPU instance and was not copied off before the instance was deleted. What remains is its recipe: [scripts/quantize_awq.py](scripts/quantize_awq.py) and the manifest [manifests/quantize_qwen2.5-vl-7b-awq-w4a16-g128.json](manifests/quantize_qwen2.5-vl-7b-awq-w4a16-g128.json), which records the tool versions, the calibration question list and the checkpoint's fingerprint. Whether a rebuild reproduces the original checkpoint has not been tested. All reported numbers can be recomputed from the recorded answers without it.
+
+## Results in this repository
+
+| Folder | Content |
+|---|---|
+| `results/final/` | The study. Eight answer files (2 precisions, 4 conditions, 838 questions each) with their provenance records, the flip analysis `compare.json`, tables `tables.md`, the figure, the complete table of the 1,064 classified pairs `pairs_export.csv`, beneficial-flip rates, and the selected failure examples. |
+| `results/profile/` | Three profiling sessions per precision and the pooled summary. |
+| `results/stability/` | Three repeated runs per precision on a development slice (no multiple-choice answer changed between repeats). |
+| `results/dev_vqa512/` | Development free-text answers at 512 tokens, the judge replies, the labelling key and the judge calibration (not accepted). |
+| `results/dev/`, `results/pilot/`, `results/pilot_ownawq/` | Earlier development and pilot runs. Not study data. |
+| `results/reference_official/` | Measurements on the official AWQ checkpoint, kept as a reference. Not study data. |
+
+The human labels for the free-text answers are in `manifests/judge_label_sheet_2026-11-17.*.csv`, one file per labeller, with the labelling guide in [manifests/labelling_guide.md](manifests/labelling_guide.md).
+
+## Reproducibility status
+
+- Every result file carries a provenance record (input hashes, checkpoint fingerprint, code revision), and the analysis scripts refuse files that do not match the frozen configuration ([manifests/config_frozen.yaml](manifests/config_frozen.yaml), frozen November 8, 2026; amendment for 512-token free-text answers frozen November 17).
+- The instructions in [REPRODUCE.md](REPRODUCE.md) were run on December 5, 2026 in a fresh clone by the team member who ran the study; every output matched the committed files. An independent run by a second team member has not been recorded yet.
+- Code, configuration, tests and results have not changed since commit `67fe775` (November 30, 2026). Later commits add documents only.
+- Not reproducible from this repository: the model inference itself (see "Datasets and checkpoints").
+
+## Contributions
+
+**How we worked.** The three of us worked on the project together, in person. Coding was done mainly on one laptop (Ronak's, the only one with a subscription to the AI coding assistant), so nearly all commits carry one name. The commit history therefore does not show the division of work.
+
+Areas of responsibility:
+
+- **Ronak Patel:** quantization pipeline and INT4 checkpoint, vLLM serving and the GPU host, profiling, GPU sessions, judge proxy.
+- **Akshay Kumar:** DriveBench adapter, prompt and view handling, scorer integration, flip classification.
+- **Bhagyesh Rathi:** repository setup, manifests and scene split, run logging and provenance schema, bootstrap statistics.
+
+Work each member did alone and committed under their own name: the free-text labels, one block each (Ronak items D001 to D088, Bhagyesh D089 to D175, Akshay D176 to D262).
+
+Done by all three together: agreement on the labelling guide before labelling; the consensus discussion that settled the 30 disagreements between human and model labels; the class presentation of December 1, 2026.
+
+The analysis code, freeze mechanics, judge calibration and labelling tools were developed with AI assistance (Claude) and reviewed round by round by a second model (Codex). The findings of each review and their resolutions are recorded in the protocol's change log.
+
+## Documents
 
 | File | Purpose |
 |---|---|
-| [PROTOCOL.md](PROTOCOL.md) | Exact execution protocol: checkpoints, serving flags, prompt, scoring rules, flip classes, statistics, record schema, provenance and freeze mechanics. The core freeze was written on November 8 and the VQA amendment freeze on November 17; the judge protocol was to be frozen separately and never was, because the calibration was not accepted. |
-| [REPORT.md](REPORT.md) | The report: question, method, results (decision flips, the margin contrast, deployment profile, free-text evidence), discussion, limitations, reproducibility. |
-| [PILOT.md](PILOT.md) | Runbook: setup, data, serve, smoke test, runs, stability, profile, Vast.ai and HPC notes. |
-| [TEAM_REVIEW.md](TEAM_REVIEW.md) | Summary for teammates of the scope change, every decision and its reason, and the items that needed sign-off at the time (history; see its closure note). |
+| [B_LITERATURE_SURVEY.md](B_LITERATURE_SURVEY.md) | Course item B: literature and state-of-the-art survey. |
+| [C_PROJECT_PROPOSAL.md](C_PROJECT_PROPOSAL.md) | Course item C: project proposal. |
+| [D_AI_NOVELTY_FEASIBILITY_AUDIT.md](D_AI_NOVELTY_FEASIBILITY_AUDIT.md) | Course item D: AI novelty and feasibility audit. |
+| [PROTOCOL.md](PROTOCOL.md) | Exact execution protocol: checkpoints, serving flags, prompt, scoring rules, flip classes, statistics, record schema, provenance and freeze mechanics. |
+| [REPORT.md](REPORT.md) | Markdown draft of the report (November 23, 2026), the source text of the LaTeX report. |
+| [PILOT.md](PILOT.md) | Runbook: setup, data, serving, smoke test, runs, stability, profile, notes on the GPU hosts. |
+| [TEAM_REVIEW.md](TEAM_REVIEW.md), [WEEK9_ANALYSIS_PLAN.md](WEEK9_ANALYSIS_PLAN.md) | Decision records with their reasons (history; see the closure note at the top of each). |
 | [manifests/gate_week5.md](manifests/gate_week5.md) | Week-5 baseline gate: pilot measurements and the findings that changed the protocol. |
+| [manifests/judge_calibration_2026-11-22.md](manifests/judge_calibration_2026-11-22.md) | The judge calibration and why the judge was not accepted. |
+| [HISTORY.md](HISTORY.md) | Dated working notes, oldest first. |
 
-Code (package `qflip`, Python 3.12, vLLM):
+## Scope and status (December 15, 2026)
+
+**Scope.** Qwen2.5-VL-7B-Instruct at BF16 versus INT4 (AWQ) in vLLM on DriveBench, in the clean condition plus a three-condition stress test (low light, fog, no image); per-question flip classification with breakdowns by task, margin, view count and condition; matched latency and memory measurements. Removed on September 29, 2026 after instructor feedback: the camera-based occupancy perception strand, the full corruption matrix, and GPU energy as a required measurement. No Jetson was used.
+
+**Done.**
+- The paired multiple-choice study: own INT4 checkpoint (built November 3), core freeze of November 8, the 8-run matrix on 838 questions from 116 scenes with zero errors, 1,064 multiple-choice pairs, five pre-registered contrasts, three profiling sessions per precision and the stability floor.
+- Free-text questions: the 512-token amendment (November 16 and 17), 262 development answers labelled, and the judge calibration, which was not accepted (November 22 and 23).
+- The class presentation (December 1), the LaTeX report source in `report/`, and the reproduction guide.
+
+**Not done.**
+- Mitigation (optional in the proposal; skipped with the instructor's agreement) and the result explorer.
+- The final 512-token free-text run and the judging of the matrix (cancelled when the calibration was not accepted). No judge freeze was written.
+- Four smaller commitments of the proposal, found in the audit of November 30: the independent double review of 100 answer pairs; the comparison of the vLLM adapter against Transformers; a container image with a pinned digest (package versions and host details are pinned instead); and the pilot of the higher image budget (dropped before the freeze, see PROTOCOL section 2). Two more that the audit found were supplied on November 30 as later outputs of `scripts/20_later_outputs.py`, without regenerating any frozen file: the complete table of the 1,064 classified pairs and the beneficial-flip rates with intervals.
+- A verified rebuild of the INT4 checkpoint (see "Datasets and checkpoints").
+
+## Code reference
+
+Package `qflip`, Python 3.12, vLLM.
+
+<details>
+<summary>File-by-file description of <code>src/qflip/</code> and <code>scripts/</code></summary>
 
 ```
 config/pilot.yaml                  every tunable in one place; frozen copy goes to manifests/ at the freeze
@@ -84,56 +293,4 @@ scripts/vast_setup.sh, hpc_pilot.sbatch
 tests/                             147 offline unit tests (pytest)
 ```
 
-## Scope
-
-**Required:** Qwen2.5-VL-7B-Instruct at BF16 versus INT4 (AWQ) in vLLM, on DriveBench, in the clean condition plus a three-condition stress test (Dark, Fog, NoImage). Per-question flip classification, breakdowns by task, format, confidence margin, view count, and condition, and matched latency and memory measurements. The 3B fallback is no longer needed: the 7B model passed the week-5 gate.
-
-**If time permits:** one mitigation that retains selected decoder layers at BF16.
-
-**Removed on September 29, 2026:** the camera-based occupancy perception strand (FlashOcc-M0 in TensorRT), the full corruption matrix, and GPU energy as a required measurement. FP8, additional models, the remaining DriveBench conditions, energy, and Jetson measurements are extensions.
-
-## Status (November 30, 2026, semester week 13)
-
-**Done.**
-- The paired multiple-choice study: own INT4 checkpoint (AWQ, built November 3), core freeze of November 8, the 8-run matrix on 838 questions from 116 scenes with zero errors, 1,064 multiple-choice pairs, the five pre-registered contrasts (the low-margin contrast excludes zero after adjustment; the task and condition contrasts are unresolved), three profiling sessions per precision and the stability floor. Results are tracked in `results/final/`, `results/profile/` and `results/stability/`; the tables are in `results/final/tables.md`.
-- Free-text questions: the 512-token amendment (November 16 and 17), 262 development answers labelled, and the judge calibration, which was not accepted (November 22 and 23). The free-text cells are unassessed by the judge and the final-set free-text answers remain unscored.
-- The report draft [REPORT.md](REPORT.md) (November 23), its tables, Figure 1 and the list of failure examples; the slide deck for the class presentation (November 30).
-
-**Not done.**
-- Mitigation (optional in the proposal; skipped with the instructor's agreement) and the result explorer.
-- The final 512-token free-text run and the judging of the matrix (cancelled when the calibration was not accepted). No judge freeze was written.
-- Four smaller commitments of the proposal, found in the audit of November 30: the independent double review of 100 answer pairs; the comparison of the vLLM adapter against Transformers; a container image with a pinned digest (package versions and host details are pinned instead); and the pilot of the higher image budget (dropped before the freeze, see PROTOCOL section 2). Two more that the audit found were supplied on November 30 as later outputs of `scripts/20_later_outputs.py`, without regenerating any frozen file: the complete table of the 1,064 classified pairs (`results/final/pairs_export.csv`) and the beneficial-flip rates with intervals (`results/final/beneficial_rates.json`).
-
-**Pending.**
-- Class presentation on December 1 or 3 and the slide file on Canvas by December 3; the demonstration video.
-- The reproduction from a fresh checkout by a teammate.
-- The final report in LaTeX conference format, due December 15.
-- The rented GPU instance has been deleted, and the original INT4 checkpoint was lost with it. Its recipe, tool versions, calibration list and fingerprint are in `manifests/`, but an exact rebuild has not been verified. The numerical tables and the figure can be recomputed from the retained answers, judge replies, labels, profiling records and manifests; rerunning inference needs a rebuilt checkpoint.
-
-### History (dated notes, oldest first)
-
-**Done by November 8.**
-- Week-5 baseline gate passed on October 15 ([manifests/gate_week5.md](manifests/gate_week5.md)): BF16 7B serves six views on the 24 GB card; official AWQ INT4 serves; option-letter log-probabilities are available, so the margin analysis is feasible; 20-question LowLight run on both precisions with zero errors; BF16 p50 2.39 s versus INT4 0.91 s per question at batch size 1.
-- Two protocol findings from the pilot: the released DriveBench MCQ normalizer scores the article "a" in an explanation as option A, so a strict letter-first rule is now primary and the released rule is recorded alongside; and the DriveBench image archive contains only corrupted images, so clean nuScenes keyframes are fetched from Motional's public AWS mirror (no account; CC BY-NC-SA 4.0).
-- Analysis tooling built and unit-tested offline: paired bootstrap, stability slice, deployment profile with streaming TTFT, equal KV-cache serving, scene-split filtering.
-- Build for the final runs written offline on October 20, dry-run tested, not yet run on a GPU at that date (first run November 3, see below): own-AWQ quantization script (recipe and calibration manifest), matrix driver, VQA judge with the released rubric prompts (the released `--eval-gpt` path cannot run as shipped; see PROTOCOL section 7), coverage rule in the comparison. The toolkit's `data/visual_description.json`, needed by the planning judge prompt, was located and is fetched automatically.
-
-- GPU session 1 on the replacement host, November 3 ([manifests/session1_2026-11-03.md](manifests/session1_2026-11-03.md)): the October instance had been destroyed by its host and was rebuilt; clean nuScenes images fetched; equal KV cache and streaming verified on vLLM 0.33; clean, Fog, NoImage 20-question slices on both precisions (zero errors; 1 harmful and 1 beneficial flip in 24 MCQ pairs, both NoImage with BF16 margin below 0.25; exploratory, and these scenes are now excluded from the confirmatory population); official-checkpoint reference measurements, kept under `results/reference_official/` and not pooled into the study: MCQ stability at zero self-changes with VQA text varying in 6 of 35 BF16 and 1 of 35 INT4 repeats, and a deployment profile (INT4 2.4× faster at batch 1, 47% less peak memory, equal 2 GiB KV cache); own AWQ W4A16 checkpoint built in 8 minutes and served.
-
-- November 4 review (two rounds, [WEEK9_ANALYSIS_PLAN.md](WEEK9_ANALYSIS_PLAN.md)): the November 3 slices had drawn from the final holdout; 15 scenes are now excluded (confirmatory population 116 scenes, 838 questions), every result file carries a provenance sidecar, final-split runs and analyses are refused without a matching freeze, pairing validates eight fields, and the November 3 profile and stability numbers are reclassified as official-checkpoint reference measurements.
-
-- Steps 1 and 2 of the plan are committed: integrity fixes (four review rounds), then the five prespecified contrasts with both intervals and the support rule (`05 --contrasts`), the views comparison as descriptive only, PROTOCOL sections 8 and 9 rewritten (two review rounds). Step 4 (judge, November 5): optional request settings, `input_sha256` and `replicate` as the record key, production scores bound to the current answer and judge settings, `08 --compat-check`, measured usage, and the cost note [manifests/judge_cost.md](manifests/judge_cost.md) with current prices; after review, `08` validates provenance and both freezes before any call and the judge freeze binds the rubric templates by hash. The judge model itself is still the team's decision. Step 3 (November 6): `05` writes coverage per cell and harmful examples, `07 --report --out` pools profile sessions under the plan's rule, and `09_tables.py` formats T1–T7.
-
-- GPU session 2, November 7–8 ([manifests/session2_2026-11-08.md](manifests/session2_2026-11-08.md)): core freeze written on the host and committed; both servers verified against it; own-checkpoint stability: zero observed MCQ letter or correctness changes across three repeats for both precisions (VQA text varies in 6 of 35 BF16 and 5 of 35 INT4 questions; judge-score noise unmeasured); three profile sessions per precision pooled (INT4 peak memory 10,292 vs 19,400 MiB, latency p50 0.88 vs 2.10 s); the 8-run matrix on the 838 confirmatory questions with zero errors; analysis under the frozen settings: 1,064 MCQ pairs; descriptive summaries: pooled F_h 0.130 [0.096, 0.168], 53 of 55 harmful flips at BF16 margin below 0.25; confirmatory family: contrast C1 (low margin vs other bins) excludes zero after Bonferroni adjustment, the other four do not. Judge trial on 40 development answers: local gpt-oss-20b scored 40 of 40 after settings and extraction changes; DeepSeek V4 flash and pro through the team's proxy scored 40 of 40 each with thinking turned off (`reasoning_effort: none`, verified through the proxy), projected matrix cost $2.97 and $9.99 from measured tokens. The reviewer's two passes on the session fixed the score extractor (a complete expression or nothing, decimals rejected; version 4), bound it to the judge freeze, added backend identity to every record and to the freeze with one validity predicate shared by resume, freeze evidence and analysis, and bound a local judge to its running server; a third pass made one function (`usable_score`: expected backend plus a reply the current extractor parses) the criterion for resume, freeze evidence, the judging summary and analysis alike, and replaced the host pull checklist with `scripts/host_pull.sh` (93 tests).
-
-**Week 10, as written on November 11.** Judge chosen (DeepSeek V4 flash via the team's proxy) and validated on development answers ([manifests/judge_validation_2026-11-11.md](manifests/judge_validation_2026-11-11.md)); human labels for the threshold, then the judge freeze and VQA judging of the matrix; report tables from `results/final/tables.md`; mitigation if time permits.
-
-**Decided November 13** ([manifests/judge_decisions_2026-11-13.md](manifests/judge_decisions_2026-11-13.md)): production VQA score = mean of three judgings (`judge.production_replicates`, frozen with the judge), label pool = every development VQA answer from a development run on the frozen servers (262 items), three blind labellers with a consensus label, threshold rule fixed before any label exists. **November 14** ([manifests/session3_2026-11-14.md](manifests/session3_2026-11-14.md)): development run done under the core freeze (191 answers per precision, zero errors), every development VQA answer judged three times (786 calls, all distinct, nothing stale), the blind sheet issued (`manifests/withdrawn/judge_label_sheet_2026-11-14.csv`, 262 items, one copy per labeller beside it, key in `results/dev/label_sheet_key_withdrawn_2026-11-14.json`), and the calibration implemented (`qflip.calibrate`, scripts 10, 11 and 12, bars in `judge.acceptance`) with tests on synthetic labels; the reviewer's pass on the tooling (five findings: displayed text not bound to the labels, no frozen-development input guard, sheet order and item set not enforced, a kappa of exactly 0.40 failing in floating point, no pre-discussion mode) is fixed. Open: the three labellings, the discussion, the calibration run, the judge freeze.
-
-**VQA amendment (November 16, [manifests/explore_512tok_2026-11-16.md](manifests/explore_512tok_2026-11-16.md)).** 99% of the VQA answers stopped at the frozen 128-token cap (the released decoding is 512). VQA is regenerated at 512 under a separate, enforced amendment freeze into its own directories; the MCQ study and its results are untouched. Sequence (steps after the calibration superseded by its outcome, see below): amendment freeze from a clean commit, development run (262 answers), 786 fresh judgings, replacement blind sheets (all done November 17, [manifests/session4_2026-11-17.md](manifests/session4_2026-11-17.md)), labelling with `scripts/13_label_ui.py` by `manifests/labelling_guide.md`, calibration under the unchanged acceptance rules, judge freeze, final VQA run (4,576 answers, about 5.75 GPU hours), matrix judging. The November 14 sheets are withdrawn unlabelled.
-
-**Judge calibration, November 22 and 23** ([manifests/judge_calibration_2026-11-22.md](manifests/judge_calibration_2026-11-22.md)): one human per item plus two model labellers as the second opinion, consensus on all 262 items (22 correct after one correction); the judge is not accepted (held-out recall on human-correct items 0.59, 13 of 22, bar 0.60). VQA stays unassessed by the judge; the human labels are the VQA evidence; no final VQA run, no matrix judging; no second judge attempt (decided November 23). The amendment sequence's judge-freeze and final-run steps are superseded.
-
-The core technical defaults among the open decisions listed in [TEAM_REVIEW.md](TEAM_REVIEW.md) (section 8 and the October 19 addendum) were adopted for the core freeze of November 8. Later judge decisions are recorded in `manifests/judge_decisions_2026-11-13.md`, and the current status is the section above; that file is kept as history.
-
-Pilot results (`results/pilot/`, 152 KB) are tracked so teammates can run `05_compare_flips.py` on them. The final, profile, stability and development results are tracked as well; only the 512-token exploration files (`results/explore_512tok/`) and scratch runs stay untracked.
+</details>

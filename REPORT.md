@@ -163,6 +163,8 @@ Quantizing Qwen2.5-VL-7B to 4-bit weights nearly halved its peak memory and more
 
 ## 9. Contributions
 
+Note added December 15, 2026: the three authors worked on the project together, in person; coding was done mainly on one laptop (Ronak's, the only one with a subscription to the AI coding assistant), so nearly all commits carry one author's name and the commit history does not show the division of work.
+
 Ronak Patel: quantization pipeline and checkpoint, vLLM serving and host, profiling, GPU sessions, judge proxy, labelling. Akshay Kumar: DriveBench adapter, prompt and view handling, scorer integration, flip classification, labelling. Bhagyesh Rathi: manifests and scene split, run logging and provenance schema, bootstrap statistics, labelling. The analysis code, freeze mechanics, judge calibration and labelling tools were developed with AI assistance (Claude) and reviewed round by round by a second model (Codex); all findings and their resolutions are recorded in the protocol change log.
 
 ## Appendix A. Secondary multiple-choice score (released normalizer)
