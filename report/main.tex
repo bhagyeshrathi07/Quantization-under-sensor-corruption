@@ -116,9 +116,9 @@ Fig.~\ref{fig:pipeline} shows the system. The same questions and images are sent
 
 \subsection{Models, Quantization and Serving}
 
-The reference is \texttt{Qwen/Qwen2.5-VL-7B-Instruct} at a pinned revision, served in BF16. The INT4 model is our own checkpoint, built with llm-compressor 0.15.0: AWQ, scheme W4A16 asymmetric, group size 128. Most language-model weights (the \texttt{Linear} layers of the decoder) are quantized; the output head, the embeddings and the vision tower stay at 16 bits. Calibration used every eligible question of a reserved split (107 questions from 17 scenes, clean images, at the study's image budget). The INT4 model is served with FP16 compute (\texttt{--dtype float16}, \texttt{--quantization compressed-tensors}), the BF16 model with \texttt{--dtype bfloat16}. The comparison is therefore between two deployment configurations, not between weight precisions alone.
+The reference is \texttt{Qwen/Qwen2.5-VL-7B-Instruct} at a pinned revision, served in BF16. The INT4 model is our own checkpoint, built with llm-compressor 0.15.0: AWQ, scheme W4A16 asymmetric, group size 128. Most language-model weights (the \texttt{Linear} layers of the decoder) are quantized; the output head, the embeddings and the vision tower stay at 16 bits. Calibration used every eligible question of a reserved split (107 questions from 17 scenes, clean images, at the study's image budget). The INT4 model is served with FP16 compute (\texttt{-{}-dtype float16}, \texttt{-{}-quantization compressed-tensors}), the BF16 model with \texttt{-{}-dtype bfloat16}. The comparison is therefore between two deployment configurations, not between weight precisions alone.
 
-Both run in vLLM, one server at a time, with identical non-precision settings: context 4096 tokens, up to six images per prompt, an image budget of 200,704 pixels (about 165 image tokens per $1600\times900$ view), \texttt{--kv-cache-memory-bytes} set to 2\,GiB for both, batch size 1, seed 0, prefix caching on. Decoding is greedy with a 128-token cap, and the top-5 log-probabilities of the first generated token are recorded.
+Both run in vLLM, one server at a time, with identical non-precision settings: context 4096 tokens, up to six images per prompt, an image budget of 200,704 pixels (about 165 image tokens per $1600\times900$ view), \texttt{-{}-kv-cache-memory-bytes} set to 2\,GiB for both, batch size 1, seed 0, prefix caching on. Decoding is greedy with a 128-token cap, and the top-5 log-probabilities of the first generated token are recorded.
 
 \subsection{Questions, Prompt and Conditions}
 
@@ -130,10 +130,10 @@ Each question is sent with the DriveBench system prompt and the camera views it 
 \label{sec:outcomes}
 
 A multiple-choice answer is correct when the letter at the start of the response equals the reference (strict rule). The benchmark's released normalizer searches the whole answer for a letter as a word, so the article ``a'' can count as option A; it is recorded as a secondary score. Let $r_i$ be the reference of pair $i$ (a question under one condition) and $a_i^{16}$, $a_i^{4}$ the two models' letters. With $C=\{i: a_i^{16}=r_i\}$ the pairs BF16 answers correctly, the harmful-flip rate and the beneficial-flip rate are
-\begin{equation}
-\Fh=\frac{|\{i\in C: a_i^{4}\neq r_i\}|}{|C|},\qquad
-\Fb=\frac{|\{i\notin C: a_i^{4}=r_i\}|}{|\{i\notin C\}|}.
-\end{equation}
+\begin{align}
+\Fh&=\frac{|\{i\in C: a_i^{4}\neq r_i\}|}{|C|},\\
+\Fb&=\frac{|\{i\notin C: a_i^{4}=r_i\}|}{|\{i\notin C\}|}.
+\end{align}
 A neutral change has the same correctness and a different letter; the change rate is the share of pairs that are not unchanged. Each pair also carries the BF16 margin
 \begin{equation}
 m_i=p_i^{(1)}-p_i^{(2)},
@@ -245,6 +245,7 @@ Table~\ref{tab:contrasts} and Fig.~\ref{fig:forest} show the confirmatory analys
   xticklabels={{$[0,\,0.25)$},{$[0.25,\,0.5)$},{$[0.5,\,1]$}},
   xlabel={BF16 first-token margin},
   ylabel={Harmful-flip rate (\%)},
+  ylabel style={at={(axis description cs:-0.13,0.5)}, anchor=south},
   ymajorgrids, grid style={gray!25},
   tick label style={font=\footnotesize}, label style={font=\footnotesize}
 ]
@@ -303,7 +304,7 @@ The proposal also set a quality tolerance: the upper confidence bound on the cle
   ymajorgrids, grid style={gray!25},
   tick label style={font=\footnotesize}, label style={font=\footnotesize},
   legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
-  nodes near coords, nodes near coords style={font=\scriptsize}
+  nodes near coords, nodes near coords style={font=\scriptsize, yshift=2.5pt}
 ]
 \addplot[fill=black!75, draw=black] coordinates {(1,41.4) (2,38.3)};
 \addlegendentry{Clean images}
