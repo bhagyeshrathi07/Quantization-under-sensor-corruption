@@ -1,0 +1,448 @@
+% Final report, CMPE 249, Fall 2026.
+% Compile with pdfLaTeX (Overleaf: upload this folder, main document main.tex).
+% Every figure is drawn in TikZ/pgfplots, so all diagrams and plots are vector graphics.
+% Numbers come from results/final/ and results/dev_vqa512/ in the repository.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
+
+\newcommand{\repourl}{https://github.com/bhagyeshrathi07/Quantization-under-sensor-corruption}
+% TODO before submission: replace the next definition by
+%   \newcommand{\videolink}{\href{<video URL>}{<video URL>}}
+\newcommand{\videolink}{\textcolor{red}{link to be added}}
+\newcommand{\Fh}{F_{\mathrm{h}}}
+\newcommand{\Fb}{F_{\mathrm{b}}}
+
+\begin{document}
+
+\title{Quantization-Induced Decision Failures in a Driving Vision-Language Model: A Paired BF16-versus-INT4 Deployment Study}
+
+\author{\IEEEauthorblockN{Ronak Patel, Bhagyesh Rathi, Akshay Kumar}
+\IEEEauthorblockA{CMPE 249, Fall 2026, San Jos\'e State University\\
+Code and results: \href{\repourl}{github.com/bhagyeshrathi07/Quantization-under-sensor-corruption}\\
+Video demo: \videolink}}
+
+\maketitle
+
+\begin{abstract}
+Four-bit weight quantization is routinely judged safe because benchmark averages move by a point or two. We ask what that average hides for a driving assistant: when the full-precision model answers a driving question correctly, how often does the quantized model lose that answer, and which answers are at risk? We quantized Qwen2.5-VL-7B-Instruct with AWQ, served the BF16 and INT4 models under matched, frozen settings in vLLM on one RTX 4090, and paired their answers on 116 held-out DriveBench scenes under clean, no-image, low-light and fog conditions. Over 1,064 multiple-choice pairs, accuracy fell from 39.8\% to 36.7\%, yet 55 of the 424 answers BF16 had right were wrong under INT4 (13.0\%, 95\% interval 9.6\% to 16.8\%), and 21 wrong answers became right. Of five pre-registered contrasts, one was detected: on clean images INT4 lost 15 of 47 correct answers whose BF16 first-token margin was below 0.25 and 0 of 59 above it (difference 0.319, adjusted 99\% interval 0.140 to 0.512). The task and corruption contrasts were not resolved. INT4 cut peak GPU memory by 46.9\% and median latency by a factor of 2.4. An input ablation that removes the image shows that accuracy alone does not establish image use, and an LLM judge for the free-text questions failed its pre-registered validation, so those answers are reported from human labels only. Quantized driving models should be evaluated decision by decision against their full-precision reference.
+\end{abstract}
+
+\begin{IEEEkeywords}
+quantization, vision-language models, autonomous driving, robustness, evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Vision-language models (VLMs) are being studied as driving assistants that answer questions about a scene: what an object is doing, what the ego vehicle should do next. Running such a model in a vehicle means fitting it into an embedded memory and latency budget, and the routine tool for that is quantization, which stores the weights at lower numeric precision. For 7-billion-parameter models, 4-bit weight-only quantization has become standard practice, and the usual evidence that it is safe is a benchmark average that moves by a point or two.
+
+A driving assistant does not experience averages. It experiences individual decisions, and a decision that changes from right to wrong is a failure regardless of what happens elsewhere in the benchmark. Two models with the same average accuracy can disagree on many individual questions, because answers lost in one place are offset by answers gained in another. Existing evaluations of quantized driving VLMs report aggregate scores and example answers~\cite{mathew2025}; they do not pair the two precisions question by question, so they cannot say how many correct decisions are lost or which ones.
+
+This study measures that disagreement directly. We take one open VLM, Qwen2.5-VL-7B-Instruct~\cite{bai2025}, produce a 4-bit version of it with a documented recipe, and ask both models the same DriveBench~\cite{xie2025} questions under the same conditions. Every question yields a pair of answers that falls into one of four classes: unchanged, a change between two wrong answers, a beneficial flip (wrong to right) or a harmful flip (right to wrong). Throughout, ``correct'' means agreement with the benchmark's reference answer, and ``harmful'' means loss of that reference correctness; no driving outcome was measured. The research question is whether harmful flips concentrate in predictable subgroups: the driving task, the image corruption, and the full-precision model's own confidence.
+
+The study was designed as a deployment experiment rather than a modelling one. The quantization recipe, serving stack, prompt, decoding settings, question population and analysis were fixed and recorded before the final run. Our contributions are:
+\begin{itemize}
+\item A paired, pre-registered protocol for comparing a full-precision and a quantized VLM at the level of single decisions: a frozen configuration, provenance records that the analysis code checks before reading any result, a scene-level bootstrap and five planned contrasts.
+\item A measurement showing that a 3.2-point average accuracy loss hides the loss of 13.0\% of the correct answers, and that on clean images every lost answer had a full-precision first-token margin below 0.25 (15 of 47 against 0 of 59).
+\item A deployment profile under matched serving settings ($-46.9\%$ peak GPU memory, 2.4 times lower median latency) set against a quality tolerance that the quantized model did not meet.
+\item An input ablation and an answer-prior baseline that bound what the accuracy level means on this benchmark.
+\item Negative results reported as they happened: four unresolved contrasts, an LLM judge that failed its validation, and a decoding-cap fault found during labelling, with the 1,064 classified pairs, labels and judge replies released.
+\end{itemize}
+
+\section{Related Work}
+
+\textbf{Driving benchmarks.} nuScenes~\cite{caesar2020} provides six-camera recordings of urban driving. DriveLM~\cite{sima2024} adds question-answer pairs on single keyframes, organized as perception, prediction and planning. DriveBench~\cite{xie2025}, the evaluation framework used here, poses those questions in four tasks (perception, prediction, planning, behavior) under clean images, image corruptions and a no-image control; its central finding is that general-purpose VLMs answer many driving questions from text priors rather than from the image. DriveBench has two standard metrics for the question types we use: accuracy for multiple-choice questions, and a rubric score from 0 to 100 assigned by an LLM judge for free-text answers. We add a stricter letter rule, the harmful-flip rate and the first-token margin (Section~\ref{sec:outcomes}). Its visual-grounding questions are not evaluated.
+
+\textbf{Quantized VLMs for driving.} The closest prior work is Mathew and Gu~\cite{mathew2025}, who evaluated nine small VLMs, Qwen2.5-VL-7B among them, at 16-bit and 4-bit precision on DriveBench and concluded that the aggregate 4-bit gap is ``not very large''. They load the models in 4 bits with BitsAndBytes, score with an LLM judge and report aggregate scores and example answers. Our study starts where theirs stops: the same model, but with the two precisions' answers paired per question on a fixed population and a pre-registered analysis, so that the average gap is decomposed into harmful, beneficial and neutral changes and related to question properties.
+
+\textbf{Quantization methods.} We use AWQ~\cite{lin2024}, activation-aware weight-only quantization, following the conventions of the official Qwen2.5-VL AWQ release~\cite{bai2025} (decoder weights quantized, vision encoder kept at 16 bits) but built from the base checkpoint with one pinned tool so that the recipe is known. MBQ~\cite{li2025} shows that vision and language tokens differ in quantization sensitivity; PTQAT~\cite{wang2025} tunes sensitive layers selectively for 3D perception; BRCB~\cite{yu2025} studies compression of embodied models under corrupted inputs. These motivated a mitigation stage that we planned as optional and did not execute; none is reproduced here.
+
+\textbf{Selective prediction.} A classifier that abstains when its confidence is low trades coverage for fewer errors~\cite{chow1970,geifman2017}. Our margin split is related but is not a selective predictor: it is a planned subgroup boundary on the full-precision model's margin. We built no rejection rule and measured no risk-coverage curve, and neither cited work makes 0.25 a standard cutoff.
+
+\section{Methodology and System Architecture}
+
+\subsection{Pipeline}
+
+Fig.~\ref{fig:pipeline} shows the system. The same questions and images are sent to two servers that differ in the model weights and the kernels those weights require; the answers are paired by question and condition, classified, and analysed with a bootstrap over scenes. A separate path handles the free-text questions, whose scoring depends on an LLM judge that had to pass a calibration gate against human labels before it could be used.
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, minimum height=11mm, text width=#1},
+  box/.default=25mm,
+  arr/.style={-{Latex[length=2mm]}, semithick}
+]
+\node[box=27mm] (data) {DriveBench questions\\116 held-out scenes;\\clean, no image,\\low light, fog};
+\node[box=27mm, right=8mm of data, yshift=9mm] (bf) {BF16 model\\vLLM server};
+\node[box=27mm, right=8mm of data, yshift=-9mm] (int) {INT4 model (AWQ)\\vLLM server};
+\node[box=27mm, right=45mm of data] (pair) {Paired answers and\\first-token option\\probabilities};
+\node[box=29mm, right=8mm of pair] (flip) {Class of each pair:\\unchanged, neutral,\\beneficial, harmful;\\BF16 margin};
+\node[box=27mm, right=8mm of flip] (stat) {Scene bootstrap;\\five planned\\contrasts};
+\node[box=27mm, below=16mm of data] (cal) {Calibration split\\17 scenes};
+\node[box=27mm] (awq) at (int |- cal) {AWQ, 4-bit weights\\(llm-compressor)};
+\node[box=27mm] (judge) at (pair |- cal) {Free-text answers:\\LLM judge, three\\judgings each};
+\node[box=29mm] (human) at (flip |- cal) {Human labels on 262\\development answers};
+\node[box=27mm] (gate) at (stat |- cal) {Calibration gate:\\not passed, judge\\not used};
+\draw[arr] (data.east) -- ++(4mm,0) |- (bf.west);
+\draw[arr] (data.east) -- ++(4mm,0) |- (int.west);
+\draw[arr] (bf.east) -- ++(4mm,0) |- (pair.west);
+\draw[arr] (int.east) -- ++(4mm,0) |- (pair.west);
+\draw[arr] (pair) -- (flip);
+\draw[arr] (flip) -- (stat);
+\draw[arr] (cal) -- (awq);
+\draw[arr] (awq) -- (int);
+\draw[arr] (pair) -- (judge);
+\draw[arr] (judge) -- (human);
+\draw[arr] (human) -- (gate);
+\node[draw, dashed, rounded corners=3pt, inner sep=5pt, fit=(data)(bf)(int)(pair)(flip)(stat),
+  label={[font=\scriptsize]above:Configuration frozen before the final run; every result file carries a provenance record that the analysis checks}] {};
+\end{tikzpicture}}
+\caption{System pipeline. Upper path: the paired multiple-choice study. Lower path: quantization from a reserved calibration split, and the free-text path that stopped at the judge calibration gate.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Models, Quantization and Serving}
+
+The reference is \texttt{Qwen/Qwen2.5-VL-7B-Instruct} at a pinned revision, served in BF16. The INT4 model is our own checkpoint, built with llm-compressor 0.15.0: AWQ, scheme W4A16 asymmetric, group size 128. Most language-model weights (the \texttt{Linear} layers of the decoder) are quantized; the output head, the embeddings and the vision tower stay at 16 bits. Calibration used every eligible question of a reserved split (107 questions from 17 scenes, clean images, at the study's image budget). The INT4 model is served with FP16 compute (\texttt{--dtype float16}, \texttt{--quantization compressed-tensors}), the BF16 model with \texttt{--dtype bfloat16}. The comparison is therefore between two deployment configurations, not between weight precisions alone.
+
+Both run in vLLM, one server at a time, with identical non-precision settings: context 4096 tokens, up to six images per prompt, an image budget of 200,704 pixels (about 165 image tokens per $1600\times900$ view), \texttt{--kv-cache-memory-bytes} set to 2\,GiB for both, batch size 1, seed 0, prefix caching on. Decoding is greedy with a 128-token cap, and the top-5 log-probabilities of the first generated token are recorded.
+
+\subsection{Questions, Prompt and Conditions}
+
+The population is the DriveBench test set: 1,461 questions over 174 nuScenes scenes. The scenes were split once, with a fixed seed, into calibration (17 scenes, quantization only), development (26 scenes: every design choice, the stability and profiling slices and the judge work) and final (131 scenes). Fifteen final scenes that pilot runs had touched before the split was enforced were excluded, leaving 116 scenes and 838 eligible questions: 133 behavior and 133 perception multiple-choice questions (MCQ), and 572 free-text questions (133 perception, 399 planning, 40 prediction). Prediction MCQ is dropped by DriveBench's own scorer and was not run.
+
+Each question is sent with the DriveBench system prompt and the camera views it references (one for perception questions, six for behavior questions in this population) as original $1600\times900$ frames. Multiple-choice questions carry the suffix ``Begin your answer with the option letter.'' so that the first generated token is the answer letter and its probability over the letters can be read. Four conditions are run: clean; no image (one black $224\times224$ picture per view, the benchmark's control for answering from text priors); low light; and fog (the benchmark's released corrupted frames). The matrix is 2 precisions $\times$ 4 conditions over the same questions. Because of the image handling, the suffix and the strict letter rule below, our absolute accuracies are not comparable with published DriveBench scores; the study's claims concern the pairing, not the level.
+
+\subsection{Outcomes}
+\label{sec:outcomes}
+
+A multiple-choice answer is correct when the letter at the start of the response equals the reference (strict rule). The benchmark's released normalizer searches the whole answer for a letter as a word, so the article ``a'' can count as option A; it is recorded as a secondary score. Let $r_i$ be the reference of pair $i$ (a question under one condition) and $a_i^{16}$, $a_i^{4}$ the two models' letters. With $C=\{i: a_i^{16}=r_i\}$ the pairs BF16 answers correctly, the harmful-flip rate and the beneficial-flip rate are
+\begin{equation}
+\Fh=\frac{|\{i\in C: a_i^{4}\neq r_i\}|}{|C|},\qquad
+\Fb=\frac{|\{i\notin C: a_i^{4}=r_i\}|}{|\{i\notin C\}|}.
+\end{equation}
+A neutral change has the same correctness and a different letter; the change rate is the share of pairs that are not unchanged. Each pair also carries the BF16 margin
+\begin{equation}
+m_i=p_i^{(1)}-p_i^{(2)},
+\end{equation}
+the first-token probability of BF16's top option letter minus that of its second, binned at 0.25 and 0.5.
+
+\subsection{Pre-registered Analysis}
+
+Uncertainty comes from a paired bootstrap over scenes: scenes are resampled with replacement, and every question of a drawn scene enters with both of its answers. Group intervals use 2,000 draws and the confirmatory contrasts 20,000. Five contrasts on $\Fh$ were fixed before the final run, with Bonferroni correction over the family of five (adjusted 99\% intervals; a contrast counts as detected when its adjusted interval excludes zero): C1, clean questions with BF16 margin below 0.25 against all others; C2, behavior against perception on clean images; and C4a to C4c, no image, low light and fog against clean. Everything else in this paper (per-condition and pooled rates, accuracy differences, breakdowns, ablations) is an exploratory description of the same data. A group is reported only if it has at least 30 paired questions from at least 10 scenes.
+
+The configuration, the fingerprints of the inputs, the pinned software versions and the protocol text were frozen on November 8, 2026, before the final run. Every run writes a provenance record beside its result file, and the analysis refuses final-split files whose record differs from the freeze in any setting.
+
+\subsection{Free-text Scoring Protocol}
+
+DriveBench scores free-text answers with an LLM judge that applies a released rubric. We planned to use such a judge (the released rubric prompts verbatim, three judgings per answer averaged) and to count an answer correct when its mean score reached a threshold. The rule was fixed before any label existed: choose the threshold that maximizes agreement with human labels on the development answers, and accept the judge only if, under leave-one-scene-out cross-validation with the threshold refitted in each fold, the held-out predictions reach agreement 0.80, Cohen's kappa 0.40 and recall 0.60 on both the human-correct and the human-incorrect class. The fallback was also written down in advance: no threshold, the free-text cells unassessed by the judge, the human labels as the evidence.
+
+The human labels are model-assisted. One of the three authors labelled each item, blind to precision and to the judge's scores, under a written criterion agreed beforehand (the answer must contain the reference answer's core content). Two language models labelled the same sheet under the same guide; the 30 items where a model disagreed with the human were settled by the three authors together with the models' reasons visible, and the other 232 took the human label.
+
+\section{Experiments and Ablation Studies}
+
+\subsection{Setup, Metrics and Baselines}
+
+\textbf{Hardware and software.} All runs used one rented NVIDIA RTX 4090 (24\,GB) with vLLM 0.33.0, PyTorch 2.14.0 (CUDA 13.0 build) and Transformers 5.20.2; the checkpoint was built with llm-compressor 0.15.0. \textbf{Metrics.} Strict accuracy, $\Fh$, $\Fb$ and the change rate, each with a 95\% scene-bootstrap interval; for deployment, time to first token (TTFT), total latency, decode speed and peak GPU memory. \textbf{Baselines.} The BF16 model is the reference for every paired quantity. Two trivial baselines bound the accuracy level: uniform guessing (33.3\% on the three-option perception questions, 25\% on the four-option behavior questions) and always answering A. \textbf{Controls.} Every eligible question was answered by both precisions under every condition with zero errors. Three repeated runs of a 25-question clean development slice gave identical letters, correctness and text for both precisions, so the measured stability floor on that slice is zero changes.
+
+\subsection{BF16 against INT4: Decisions Change Behind a Small Average Loss}
+
+\begin{table*}[t]
+\caption{Multiple-choice results per image condition, 266 questions each, with 95\% scene-bootstrap intervals (exploratory description).}
+\label{tab:cond}
+\centering
+\footnotesize
+\begin{tabular}{lcccccccc}
+\toprule
+Condition & Pairs & Acc.\ BF16 / INT4 & $\Delta$ acc.\ [95\%] & Harmful & Beneficial & Neutral & $\Fh$ [95\%] & Change rate [95\%]\\
+\midrule
+Clean & 266 & 0.398 / 0.357 & $-0.041$ [$-0.076$, $-0.011$] & 15 & 4 & 14 & 0.142 [0.081, 0.211] & 0.124 [0.086, 0.162]\\
+No image & 266 & 0.357 / 0.353 & $-0.004$ [$-0.031$, $+0.023$] & 7 & 6 & 14 & 0.074 [0.026, 0.128] & 0.102 [0.068, 0.135]\\
+Low light & 266 & 0.402 / 0.376 & $-0.026$ [$-0.054$, $+0.003$] & 12 & 5 & 15 & 0.112 [0.056, 0.178] & 0.120 [0.083, 0.161]\\
+Fog & 266 & 0.436 / 0.380 & $-0.056$ [$-0.094$, $-0.019$] & 21 & 6 & 12 & 0.181 [0.118, 0.258] & 0.147 [0.107, 0.192]\\
+\midrule
+Pooled & 1,064 & 0.398 / 0.367 & $-0.032$ [$-0.050$, $-0.014$] & 55 & 21 & 55 & 0.130 [0.096, 0.168] & 0.123 [0.101, 0.147]\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:cond} gives the paired results. Over the 1,064 question-condition pairs, accuracy fell from 39.8\% to 36.7\%, a difference of 3.2 points. Behind it, 55 of the 424 answers BF16 had right were wrong under INT4, a pooled harmful-flip rate of 13.0\% (95\% interval 9.6\% to 16.8\%; 14.2\% on clean images alone). Another 21 answers went from wrong to right, and 55 changed between two wrong options. One pair in eight changed (131 of 1,064). The net loss is the difference between 55 harmful and 21 beneficial flips, which is why the average understates the instability: for every answer lost on net, almost four decisions changed.
+
+By task, behavior questions had $\Fh=0.179$ [0.125, 0.243] and perception questions 0.090 [0.048, 0.140], pooled over conditions. The beneficial-flip rate, computed after the primary analysis from the same pairs, is $\Fb=3.3\%$ (21 of the 640 pairs BF16 answered incorrectly; 95\% interval 1.8\% to 5.1\%). Under the benchmark's released normalizer the clean-image counts of correct answers are 125 (BF16) and 119 (INT4) of 266 instead of 106 and 95; the strict rule is primary throughout.
+
+\subsection{The Planned Contrasts: Margin Detected, Task and Corruption Not Resolved}
+
+\begin{table}[t]
+\caption{The five pre-registered contrasts on the harmful-flip rate, with Bonferroni-adjusted 99\% intervals. Only C1 excludes zero.}
+\label{tab:contrasts}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Contrast (A vs.\ B) & $\Fh$ A & $\Fh$ B & $\Delta$ & Adjusted 99\% interval\\
+\midrule
+C1 margin $<0.25$ vs.\ other, clean & 0.319 & 0.000 & $+0.319$ & $[+0.140,\ +0.512]$\\
+C2 behavior vs.\ perception, clean & 0.176 & 0.109 & $+0.067$ & $[-0.103,\ +0.247]$\\
+C4a no image vs.\ clean & 0.074 & 0.142 & $-0.068$ & $[-0.192,\ +0.043]$\\
+C4b low light vs.\ clean & 0.112 & 0.142 & $-0.029$ & $[-0.137,\ +0.075]$\\
+C4c fog vs.\ clean & 0.181 & 0.142 & $+0.040$ & $[-0.081,\ +0.161]$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.98\columnwidth, height=5.2cm,
+  xmin=-0.3, xmax=0.6,
+  ymin=0.4, ymax=5.6,
+  ytick={1,2,3,4,5},
+  yticklabels={{Fog vs.\ clean},{Low light vs.\ clean},{No image vs.\ clean},{Behavior vs.\ perception},{Low vs.\ higher margin}},
+  xlabel={Difference in harmful-flip rate (A $-$ B)},
+  xmajorgrids, grid style={gray!25},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize}
+]
+\addplot[only marks, mark=*, mark size=1.8pt, error bars/.cd, x dir=both, x explicit]
+  coordinates {
+  (0.040,1) += (0.121,0) -= (0.121,0)
+  (-0.029,2) += (0.104,0) -= (0.108,0)
+  (-0.068,3) += (0.111,0) -= (0.124,0)
+  (0.067,4) += (0.180,0) -= (0.170,0)
+  (0.319,5) += (0.193,0) -= (0.179,0)
+  };
+\draw[densely dashed] (axis cs:0,0.4) -- (axis cs:0,5.6);
+\end{axis}
+\end{tikzpicture}
+\caption{The five planned contrasts: observed difference (dot) and Bonferroni-adjusted 99\% scene-bootstrap interval (bar). The dashed line marks no difference.}
+\label{fig:forest}
+\end{figure}
+
+Table~\ref{tab:contrasts} and Fig.~\ref{fig:forest} show the confirmatory analysis. C1 is the result of the study. On clean images the 266 questions split evenly by whether BF16's margin was below 0.25. Among the 133 low-margin questions BF16 answered 47 correctly and INT4 lost 15 of those; among the 133 others BF16 answered 59 correctly and INT4 lost none. The adjusted 99\% interval for the difference runs from 0.140 to 0.512.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.95\columnwidth, height=5.0cm,
+  ybar, bar width=20pt,
+  ymin=0, ymax=37,
+  xmin=0.4, xmax=3.6,
+  xtick={1,2,3},
+  xticklabels={{$[0,\,0.25)$},{$[0.25,\,0.5)$},{$[0.5,\,1]$}},
+  xlabel={BF16 first-token margin},
+  ylabel={Harmful-flip rate (\%)},
+  ymajorgrids, grid style={gray!25},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize}
+]
+\addplot[fill=black!65, draw=black, error bars/.cd, y dir=both, y explicit]
+  coordinates {(1,24.2) += (0,6.5) -= (0,6.1) (2,1.2) += (0,1.8) -= (0,1.2) (3,0) += (0,0) -= (0,0)};
+\node[font=\footnotesize, anchor=south] at (axis cs:1,31.2) {53 of 219};
+\node[font=\footnotesize, anchor=south] at (axis cs:2,3.6) {2 of 162};
+\node[font=\footnotesize, anchor=south] at (axis cs:3,0.6) {0 of 43};
+\end{axis}
+\end{tikzpicture}
+\caption{Harmful-flip rate by BF16 margin bin, pooled over the four conditions, with 95\% scene-bootstrap intervals and harmful / BF16-correct counts (exploratory). No harmful flip was observed in the highest bin; that does not mean the population risk there is zero.}
+\label{fig:margin}
+\end{figure}
+
+Pooled over all four conditions the same pattern holds (Fig.~\ref{fig:margin}): 53 of the 55 harmful flips occurred in the lowest margin bin, two in the middle bin and none in the highest. This links to selective prediction~\cite{chow1970,geifman2017} only as motivation. The split is a subgroup boundary on the full-precision model's margin, the harmful-flip rate is conditioned on BF16 being correct (selective risk is the error among all retained predictions), and at deployment only the quantized model's margin would be available. The result motivates a risk-coverage evaluation of INT4's own margin; it sets no deployment threshold.
+
+The other four contrasts are not resolved, and their uncertainty is wide (Section~\ref{sec:negative}).
+
+\subsection{Latency and Memory Profile}
+
+\begin{table}[t]
+\caption{Deployment profile, pooled over three sessions of 50 six-view requests per precision (batch size 1, one RTX 4090). Median / 95th percentile where two values are given.}
+\label{tab:profile}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+ & TTFT (s) & Latency (s) & Decode (tok/s) & Peak mem.\ (MiB)\\
+\midrule
+BF16 & 0.11 / 0.39 & 2.10 / 2.39 & 63.3 & 19,400\\
+INT4 & 0.14 / 0.42 & 0.88 / 1.17 & 168.4 & 10,292\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+INT4 reduced peak GPU memory by 46.9\% and median latency by a factor of 2.4, with decode speed up from 63 to 168 tokens per second (Table~\ref{tab:profile}). Time to first token was slightly higher for INT4, a difference this profile does not explain. Both servers had the same fixed 2\,GiB cache, which removes one major allocation difference; kernels and other runtime allocations also differ, so these are the peaks of two deployment configurations, not of the weights alone. The three performance targets of our proposal were met (TTFT at the 95th percentile at most 2\,s, at least 15 tokens per second, at least 25\% memory saved).
+
+The proposal also set a quality tolerance: the upper confidence bound on the clean accuracy loss should be at most 3 points per question type. It was not met. Behavior accuracy fell from 51 to 44 correct of 133 ($-5.3$ points, 95\% interval $-10.3$ to $-0.8$) and perception from 55 to 51 of 133 ($-3.0$ points, interval $-7.4$ to $+0.8$), so losses of up to 10.3 and 7.4 points cannot be ruled out. These were planning tolerances, not acceptance criteria.
+
+\subsection{Ablation Studies}
+
+\textbf{Input ablation: remove the image.} The benchmark's no-image control replaces every camera view by a black picture and leaves the question unchanged. Fig.~\ref{fig:noimage} shows BF16 accuracy by task. Behavior accuracy falls from 38.3\% (51 of 133) to 24.1\% (32 of 133), about what uniform guessing gives. Perception accuracy rises, from 41.4\% (55) to 47.4\% (63). INT4 behaves the same way (perception 51 to 63 correct, behavior 44 to 31). The pooled no-image accuracy in Table~\ref{tab:cond} therefore hides opposite changes by task. With no image BF16 does not simply answer A on the perception questions (A 46 times, B 54, C 33); we do not know why its accuracy rises, and we claim no tested interaction between task and image. INT4 still loses 7 of the 95 answers BF16 gets right without an image, all of them behavior questions, which is consistent with the fact that only language-model layers were quantized.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.98\columnwidth, height=5.6cm,
+  ybar, bar width=16pt,
+  ymin=0, ymax=72,
+  xmin=0.4, xmax=2.6,
+  xtick={1,2},
+  xticklabels={{Perception (3 options)},{Behavior (4 options)}},
+  ylabel={BF16 accuracy (\%)},
+  ymajorgrids, grid style={gray!25},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+  nodes near coords, nodes near coords style={font=\scriptsize}
+]
+\addplot[fill=black!75, draw=black] coordinates {(1,41.4) (2,38.3)};
+\addlegendentry{Clean images}
+\addplot[fill=black!20, draw=black] coordinates {(1,47.4) (2,24.1)};
+\addlegendentry{No image}
+\addlegendimage{line legend, densely dashed, thick}
+\addlegendentry{Uniform guessing}
+\addlegendimage{line legend, dotted, very thick}
+\addlegendentry{Always answering A}
+\draw[densely dashed, thick] (axis cs:0.6,33.3) -- (axis cs:1.4,33.3);
+\draw[densely dashed, thick] (axis cs:1.6,25.0) -- (axis cs:2.4,25.0);
+\draw[dotted, very thick] (axis cs:0.6,58.6) -- (axis cs:1.4,58.6);
+\draw[dotted, very thick] (axis cs:1.6,21.8) -- (axis cs:2.4,21.8);
+\end{axis}
+\end{tikzpicture}
+\caption{Input ablation (exploratory): BF16 multiple-choice accuracy by task with clean images and with no image, 133 questions per bar, against uniform guessing and against always answering A.}
+\label{fig:noimage}
+\end{figure}
+
+\textbf{Answer-prior baseline.} The reference answers are not balanced over the letters: 107 of the 266 references are A. Always answering A would score 40.2\% against BF16's 39.8\% on clean images, a difference of one answer. On the perception questions the references are A 78 times, B 45 and C 10, so always-A scores 58.6\% against BF16's 41.4\%; on the behavior questions it scores 21.8\% (29 of 133) against 38.3\%. We ran this check after the analysis; it is not a planned baseline. It does not change the flip counts or the planned contrasts, but it limits reading the accuracy level as driving competence: accuracy alone does not show that the image is used.
+
+\textbf{Decoding length.} The 128-token cap was frozen with the multiple-choice questions in mind. On the development free-text answers, 260 of 262 had reached it; regenerated at 512 tokens under a separately frozen amendment that changes the cap alone, 23 of 262 still reach the cap. The multiple-choice results are unaffected, since the answer letter is the first token.
+
+\textbf{Margin as a dose.} The three margin bins of Fig.~\ref{fig:margin} act as a graded version of contrast C1: the harmful-flip rate is 24.2\%, 1.2\% and 0\% from the lowest to the highest bin.
+
+\textbf{Not run: an ablation of the quantizer.} The ablation that would isolate which layers drive the flips, keeping the most sensitive decoder layers at 16 bits after a sensitivity sweep and measuring again, was planned as an optional stage and was not executed. We therefore cannot attribute the flips to particular layers or to the group size, and we make no claim about a remedy.
+
+\subsection{Qualitative Examples}
+
+\begin{table}[t]
+\caption{A harmful flip on clean images: ``Predict the behavior of the ego vehicle.'' First-token probability of each option letter. BF16's margin is $0.44-0.30=0.14$.}
+\label{tab:example}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Option & BF16 & INT4\\
+\midrule
+A: steering to the left, normal speed & 0.30 & \textbf{0.39}\\
+B: going straight, slowly (reference) & \textbf{0.44} & 0.35\\
+C: slightly steering left, very fast & 0.11 & 0.10\\
+D: steering right, very fast & 0.14 & 0.15\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% The camera frame is a nuScenes image and is deliberately not stored in the public repository.
+% To show it, place the front-camera frame at report/figures/example_front.jpg (for example in Overleaf).
+\IfFileExists{figures/example_front.jpg}{%
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/example_front.jpg}
+\caption{Front camera view, one of the six views the models received, for the question of Table~\ref{tab:example}. Photograph from nuScenes~\cite{caesar2020}.}
+\label{fig:example}
+\end{figure}}{}
+
+Table~\ref{tab:example} shows one of the 15 harmful flips on clean images, chosen because it is easy to read, not at random. The vehicle is approaching a T-junction. BF16 prefers the reference answer B over A by 0.44 to 0.30; after quantization the two top options swap and INT4 answers A. Same images, same question, different decision.
+
+A second example shows a limit of letter-based scoring. For the perception question ``What is the moving status of object \texttt{<c1, CAM\_FRONT, 0.30, 0.54>}?'' (A going ahead, the reference; B turn left; C turn right), BF16 put 0.34 on A, 0.34 on B and 0.27 on C and answered A. INT4 answered C, and its explanation then argues that the vehicle ``seems to be moving straight ahead'' before concluding ``C. Turn right''. Under the declared scorer this is a harmful flip; the text does not show a changed motion judgment.
+
+\section{Failure Analysis, Negative Results and Limitations}
+\label{sec:negative}
+
+\subsection{Where the Quantized Model Fails}
+
+The failures are near-ties. Pooled over the conditions, 53 of the 55 harmful flips, all 21 beneficial flips and all 55 neutral changes fall in the lowest margin bin; above a margin of 0.5 not one of 207 pairs changed in any way. Quantization therefore behaves like a small perturbation that reorders options the full-precision model had almost tied, in both directions. It is harmful on net because near-tied answers that BF16 had right are lost more often than near-tied wrong answers are repaired ($\Fh=24.2\%$ against $\Fb=6.9\%$ in that bin, 21 of 305).
+
+Two diagnostic facts qualify this reading. First, the margin predicts agreement between the two models, not correctness: BF16 accuracy is 41.8\% in the lowest bin, 48.6\% in the middle and only 20.8\% (43 of 207) in the highest, so a confident answer is stable under quantization but often confidently wrong. Second, the flips do not require an image (7 harmful flips with black pictures), which is consistent with the flips arising in the quantized language-model layers. We did not test where in the network the flips arise, and the two servers also differ in compute precision and kernels.
+
+\subsection{Hypotheses the Data Did Not Support}
+
+We expected the task and the image corruption to change the risk. Four of the five planned contrasts could not be resolved (Fig.~\ref{fig:forest}). Within the adjusted 99\% intervals the task difference (behavior minus perception) lies between $-10.3$ and $+24.7$ points of $\Fh$; no image minus clean between $-19.2$ and $+4.3$; low light minus clean between $-13.7$ and $+7.5$; fog minus clean between $-8.1$ and $+16.1$. The observed harmful-flip rate was highest in fog (18.1\% against 14.2\% on clean images) and lowest with no image (7.4\%), but with 116 scenes the data are consistent with substantial effects of either sign. The point estimates are small; the data do not establish that the effects are. No power analysis was performed, so we make no claim about which effect sizes would have been detectable.
+
+\subsection{The Free-text Judge Failed Its Validation}
+
+Two things went wrong in the free-text part, and both are reported as they happened.
+
+\textbf{A decoding cap nobody checked.} The first item on the labelling sheet broke off in the middle of a bullet point. The token counts recorded with every answer then showed that 260 of 262 development answers (and 4,551 of 4,576 in the final matrix) had reached the 128-token cap, while the released benchmark decodes 512. Root cause: the cap was chosen for multiple-choice questions and frozen without checking free-text completion lengths. We registered an amendment and regenerated the development answers at 512 tokens.
+
+\textbf{The judge missed its recall bar by one answer.} On the 262 development answers (131 questions, both precisions, clean images) with a model-assisted human consensus of 22 correct and 240 incorrect, the pre-registered procedure reached held-out agreement 0.947, kappa 0.62 and recall 0.98 on incorrect answers, but recall 0.59 on correct answers: 13 of 22 recognized, where the bar of 0.60 required 14. By the rule fixed in advance the judge was not used, the final free-text answers were not judged, and that part of the benchmark is unassessed. One consensus label was corrected by the labellers after a first run; the correction moved held-out recall from 0.381 to 0.591 with the verdict unchanged, which shows how much the estimate rests on 22 positive items. The released rubric rewards elements our criterion does not (reasoning quality, a stated probability that an action is safe); whether that mismatch explains the missed answers was not examined.
+
+\begin{table}[t]
+\caption{Human-adjudicated, model-assisted labels on the development free-text answers (clean images, 512-token amendment): answers marked correct, and paired flips.}
+\label{tab:vqa}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Question type & BF16 & INT4 & Harmful & Beneficial\\
+\midrule
+Perception & 0 / 30 & 0 / 30 & 0 & 0\\
+Planning & 9 / 90 & 13 / 90 & 5 & 9\\
+Prediction & 0 / 11 & 0 / 11 & 0 & 0\\
+\midrule
+All & 9 / 131 & 13 / 131 & 5 & 9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:vqa} gives what the human labels show. Only 22 of 262 answers met the criterion, all of them planning answers. INT4 was marked correct more often than BF16 (13 against 9), which is five harmful against nine beneficial flips among 131 paired questions. This must not be read as INT4 being better: the sample is 131 questions from 26 development scenes under clean images, it carries no interval, the 262 answers are not 262 independent cases, and it says nothing about the final scenes or the corrupted conditions.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item ``Harmful'' is loss of benchmark-reference correctness. No closed-loop driving performance or safety outcome was evaluated.
+\item One model, one quantization recipe, one GPU. The concentration of flips at low margin may be specific to AWQ on Qwen2.5-VL-7B and to the first-token margin under this prompt design.
+\item Absolute accuracy is low for both precisions and close to an answer-prior baseline, and the reference letters are imbalanced. We have not shown that the margin result is independent of the task or of the mix of answer letters.
+\item The confirmatory population is 116 scenes; the stability floor was measured on 25 clean development questions; the profile is for batch size 1 and is not a throughput benchmark.
+\item The free-text cells are unassessed by the judge; the human evidence covers 131 development questions, one human per item, with a consensus that is not independent of the two model labellers.
+\item The original INT4 checkpoint was lost when the rented GPU instance was deleted. Its recipe, tool versions, calibration list and fingerprint are recorded, but an exact rebuild has not been verified, so inference cannot currently be rerun.
+\item Not carried out, against our proposal: the mitigation stage, an interactive failure explorer, an independent double review of 100 answer pairs, a comparison of the vLLM adapter against Transformers, a container image, and a pilot at a higher image budget.
+\end{itemize}
+
+\textbf{Reproducibility.} The tables and figures of this paper can be recomputed from the records in the repository: the raw answers, the judge replies, the label sheets, the profiling logs and the manifests, with a table of all 1,064 classified pairs. An offline suite of 147 tests covers the flip classification, the bootstrap and contrasts, the provenance and freeze guards and the judge pipeline. A reproduction from a fresh checkout is pending at the time of writing.
+
+\section{Conclusion and Future Work}
+
+Quantizing Qwen2.5-VL-7B to 4-bit weights nearly halved its peak memory and more than halved its median latency at a cost of about 3 points of multiple-choice accuracy on DriveBench. Behind that average, one correct decision in eight was lost and as many wrong answers changed. The losses were not spread evenly: on clean images every lost decision was one on which the full-precision model had been unsure, and none of its confident decisions flipped. Whether the task or the image condition changes the risk could not be resolved with 116 scenes, and the free-text part of the benchmark remains unscored because the judge did not pass its validation.
+
+For this model and this recipe, the result argues that a quantized driving VLM should be evaluated decision by decision against its full-precision reference, and that the full-precision first-token margin is the first place to look for the decisions quantization will change.
+
+Concrete next steps follow from what was not tested: (i) a risk-coverage evaluation of the quantized model's own margin, the only signal available at deployment; (ii) the quantizer ablation, retaining sensitive decoder layers at 16 bits, to see whether low-margin flips can be removed at a small memory cost; (iii) a judge built on the study's own correctness criterion and validated on an independently labelled set, so that the 572 free-text questions can be scored; (iv) a second model and a second quantization method, to learn whether the margin pattern is general; and (v) a verified rebuild of the INT4 checkpoint.
+
+\section*{Author Contributions and Use of AI Tools}
+
+Ronak Patel: quantization pipeline and checkpoint, vLLM serving and host, profiling, GPU sessions, judge proxy, labelling. Akshay Kumar: DriveBench adapter, prompt and view handling, scorer integration, flip classification, labelling. Bhagyesh Rathi: manifests and scene split, run logging and provenance schema, bootstrap statistics, labelling. The analysis code, freeze mechanics, judge calibration and labelling tools were developed with AI assistance (Claude) and reviewed round by round by a second model (Codex); the findings and their resolutions are recorded in the protocol change log in the repository.
+
+\begin{thebibliography}{10}
+\bibitem{xie2025} S. Xie \emph{et al.}, ``Are VLMs ready for autonomous driving? An empirical study from the reliability, data, and metric perspectives,'' in \emph{Proc.\ IEEE/CVF Int.\ Conf.\ Computer Vision (ICCV)}, 2025, arXiv:2501.04003.
+\bibitem{sima2024} C. Sima \emph{et al.}, ``DriveLM: Driving with graph visual question answering,'' in \emph{Proc.\ European Conf.\ Computer Vision (ECCV)}, 2024, arXiv:2312.14150.
+\bibitem{mathew2025} S. Mathew and Z. Gu, ``Can small quantized VLMs drive? An experimental evaluation of small quantized VLMs for autonomous driving,'' in \emph{Proc.\ IEEE Int.\ Conf.\ Data Mining Workshops (ICDMW)}, 2025, doi:10.1109/ICDMW69685.2025.00440.
+\bibitem{lin2024} J. Lin \emph{et al.}, ``AWQ: Activation-aware weight quantization for LLM compression and acceleration,'' in \emph{Proc.\ Machine Learning and Systems (MLSys)}, 2024, arXiv:2306.00978.
+\bibitem{bai2025} S. Bai \emph{et al.}, ``Qwen2.5-VL technical report,'' arXiv:2502.13923, 2025.
+\bibitem{li2025} S. Li \emph{et al.}, ``MBQ: Modality-balanced quantization for large vision-language models,'' in \emph{Proc.\ IEEE/CVF Conf.\ Computer Vision and Pattern Recognition (CVPR)}, 2025, arXiv:2412.19509.
+\bibitem{wang2025} X. Wang \emph{et al.}, ``PTQAT: A hybrid parameter-efficient quantization algorithm for 3D perception tasks,'' in \emph{ICCV BiVision Workshop}, 2025, arXiv:2508.10557.
+\bibitem{yu2025} C. Yu, T. Chen, and Z. Gan, ``Boost embodied AI models with robust compression boundary,'' in \emph{Proc.\ Int.\ Joint Conf.\ Artificial Intelligence (IJCAI)}, 2025, doi:10.24963/ijcai.2025/766.
+\bibitem{chow1970} C. K. Chow, ``On optimum recognition error and reject tradeoff,'' \emph{IEEE Trans.\ Information Theory}, vol.~16, no.~1, 1970.
+\bibitem{geifman2017} Y. Geifman and R. El-Yaniv, ``Selective classification for deep neural networks,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017, arXiv:1705.08500.
+\bibitem{caesar2020} H. Caesar \emph{et al.}, ``nuScenes: A multimodal dataset for autonomous driving,'' in \emph{Proc.\ IEEE/CVF Conf.\ Computer Vision and Pattern Recognition (CVPR)}, 2020, arXiv:1903.11027.
+\end{thebibliography}
+
+\end{document}

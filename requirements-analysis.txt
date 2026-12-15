@@ -1,0 +1,39 @@
+# Pinned CPU environment for re-running the analysis and the tests (no GPU, no model server).
+# Versions are those of the environment in which the committed tables were last regenerated and the 147 tests pass (Python 3.12.3).
+# Install:  python -m pip install -r requirements-analysis.txt && python -m pip install --no-deps -e .
+
+annotated-types==0.8.0
+anyio==4.15.1
+beautifulsoup4==4.15.0
+certifi==2026.7.22
+charset-normalizer==3.5.2
+click==8.5.0
+filelock==4.0.7
+fsspec==2026.9.0
+gdown==6.4.1
+h11==0.16.0
+hf-xet==1.6.0
+httpcore2==2.13.1
+httpx2==2.13.1
+huggingface_hub==2.0.0
+idna==3.20
+iniconfig==2.3.0
+jiter==0.17.0
+openai==3.22.1
+packaging==26.3
+pillow==12.3.0
+pluggy==1.6.0
+pydantic==2.13.5
+pydantic_core==2.46.5
+Pygments==2.21.0
+PySocks==1.7.1
+pytest==9.1.1
+PyYAML==6.0.3
+requests==2.34.2
+sniffio==1.3.1
+soupsieve==2.10
+tqdm==4.70.1
+truststore==0.10.4
+typing-inspection==0.4.4
+typing_extensions==4.16.0
+urllib3==2.8.0
