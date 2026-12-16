@@ -63,7 +63,7 @@ manifests/                     frozen configuration and protocol, scene split, q
                                serving manifests, GPU session notes, label sheets, labelling guide
 results/                       recorded answers and analysis outputs (see "Results in this repository")
 logs/                          selected run logs
-video/                         storyboard of the demo video
+video/                         demo video material: storyboard, transcript, and the class presentation deck (.pptx)
 requirements-analysis.txt      pinned packages for the analysis and the tests
 pyproject.toml                 package definition
 ```
@@ -154,7 +154,7 @@ INT4_MODEL=checkpoints/qwen2.5-vl-7b-awq-w4a16-g128 bash scripts/run_matrix.sh
 
 ## Datasets and checkpoints
 
-No camera image and no model weight is stored in this repository. The scripts fetch them from the public sources below.
+No model weight is stored in this repository, and no camera image except three nuScenes frames inside the class presentation deck (`video/Quantization Decision Failures Talk.pptx`, slides 3, 4 and 11, credited on its image-credits slide; nuScenes is licensed CC BY-NC-SA 4.0, which differs from this repository's Apache-2.0 license). The scripts fetch images and weights from the public sources below.
 
 | Item | Source | Use in this study |
 |---|---|---|
@@ -184,7 +184,7 @@ The human labels for the free-text answers are in `manifests/judge_label_sheet_2
 ## Reproducibility status
 
 - Every result file carries a provenance record (input hashes, checkpoint fingerprint, code revision), and the analysis scripts refuse files that do not match the frozen configuration ([manifests/config_frozen.yaml](manifests/config_frozen.yaml), frozen November 8, 2026; amendment for 512-token free-text answers frozen November 17).
-- The instructions in [REPRODUCE.md](REPRODUCE.md) were run on December 5, 2026 in a fresh clone by the team member who ran the study; every output matched the committed files. An independent run by a second team member has not been recorded yet.
+- The instructions in [REPRODUCE.md](REPRODUCE.md) were first run on December 5, 2026 in a fresh clone by the team member who ran the study. On December 15, 2026 a second team member (Bhagyesh Rathi), who had not run the study, repeated them from a fresh clone on another machine (a Linux virtual machine on a MacBook Pro, Python 3.12.16, with an AI assistant executing the commands). The flip analysis, the pooled profile, both stability summaries, the tables, the figure and the pair table were byte-identical to the committed files; the other outputs differed only in timestamps, revision identifiers and file paths. Run log: [manifests/reproduction_2026-12-15_bhagyesh.md](manifests/reproduction_2026-12-15_bhagyesh.md).
 - Code, configuration, tests and results have not changed since commit `67fe775` (November 30, 2026). Later commits add documents only.
 - Not reproducible from this repository: the model inference itself (see "Datasets and checkpoints").
 
@@ -198,7 +198,11 @@ Areas of responsibility:
 - **Akshay Kumar:** DriveBench adapter, prompt and view handling, scorer integration, flip classification.
 - **Bhagyesh Rathi:** repository setup, manifests and scene split, run logging and provenance schema, bootstrap statistics.
 
-Work each member did alone and committed under their own name: the free-text labels, one block each (Ronak items D001 to D088, Bhagyesh D089 to D175, Akshay D176 to D262).
+Work each member did alone and committed under their own name:
+
+- the free-text labels, one block each (Ronak items D001 to D088, Bhagyesh D089 to D175, Akshay D176 to D262);
+- the independent fresh-clone reproduction of the analysis and its run log (Bhagyesh, December 15, 2026);
+- the demo video and its transcript (Akshay, December 15, 2026).
 
 Done by all three together: agreement on the labelling guide before labelling; the consensus discussion that settled the 30 disagreements between human and model labels; the class presentation of December 1, 2026.
 
@@ -217,6 +221,7 @@ The analysis code, freeze mechanics, judge calibration and labelling tools were 
 | [TEAM_REVIEW.md](TEAM_REVIEW.md), [WEEK9_ANALYSIS_PLAN.md](WEEK9_ANALYSIS_PLAN.md) | Decision records with their reasons (history; see the closure note at the top of each). |
 | [manifests/gate_week5.md](manifests/gate_week5.md) | Week-5 baseline gate: pilot measurements and the findings that changed the protocol. |
 | [manifests/judge_calibration_2026-11-22.md](manifests/judge_calibration_2026-11-22.md) | The judge calibration and why the judge was not accepted. |
+| [video/Quantization Decision Failures Talk.pptx](video/Quantization%20Decision%20Failures%20Talk.pptx) | Slides of the class presentation of December 1, 2026. |
 | [HISTORY.md](HISTORY.md) | Dated working notes, oldest first. |
 
 ## Scope and status (December 15, 2026)

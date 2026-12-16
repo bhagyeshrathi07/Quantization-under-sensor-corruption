@@ -18,9 +18,8 @@
 \usepackage[colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
 
 \newcommand{\repourl}{https://github.com/bhagyeshrathi07/Quantization-under-sensor-corruption}
-% TODO before submission: replace the next definition by
-%   \newcommand{\videolink}{\href{<video URL>}{<video URL>}}
-\newcommand{\videolink}{\textcolor{red}{link to be added}}
+% Demo video (1:58), Google Drive, anyone with the link can view.
+\newcommand{\videolink}{\href{https://drive.google.com/file/d/1ajp-sttEyp0rd75aKZ4OglEMukdNHmeI/view}{drive.google.com/file/d/1ajp-sttEyp0rd75aKZ4OglEMukdNHmeI}}
 \newcommand{\Fh}{F_{\mathrm{h}}}
 \newcommand{\Fb}{F_{\mathrm{b}}}
 
@@ -418,7 +417,7 @@ Table~\ref{tab:vqa} gives what the human labels show. Only 22 of 262 answers met
 \item Not carried out, against our proposal: the mitigation stage, an interactive failure explorer, an independent double review of 100 answer pairs, a comparison of the vLLM adapter against Transformers, a container image, and a pilot at a higher image budget.
 \end{itemize}
 
-\textbf{Reproducibility.} The tables and figures of this paper can be recomputed from the records in the repository: the raw answers, the judge replies, the label sheets, the profiling logs and the manifests, with a table of all 1,064 classified pairs. An offline suite of 147 tests covers the flip classification, the bootstrap and contrasts, the provenance and freeze guards and the judge pipeline. A reproduction from a fresh checkout is pending at the time of writing.
+\textbf{Reproducibility.} The tables and figures of this paper can be recomputed from the records in the repository: the raw answers, the judge replies, the label sheets, the profiling logs and the manifests, with a table of all 1,064 classified pairs. An offline suite of 147 tests covers the flip classification, the bootstrap and contrasts, the provenance and freeze guards and the judge pipeline. On December 15, 2026, a team member who had not run the study repeated the recomputation from a fresh clone on a second machine, following the repository's reproduction guide, with an AI assistant executing the commands. The flip analysis, the pooled profile, the stability summaries, the tables, the margin figure and the pair table were byte-identical to the committed files; the remaining outputs differed only in timestamps, revision identifiers and file paths. The model inference was not reproduced.
 
 \section{Conclusion and Future Work}
 
@@ -430,7 +429,7 @@ Concrete next steps follow from what was not tested: (i) a risk-coverage evaluat
 
 \section*{Author Contributions and Use of AI Tools}
 
-The three authors worked on the project together, in person. Coding was done mainly on one laptop (R.~Patel's, the only one with a subscription to the AI coding assistant), so nearly all commits in the repository carry one author's name, and the commit history does not show the division of work. Areas of responsibility: Ronak Patel: quantization pipeline and checkpoint, vLLM serving and host, profiling, GPU sessions, judge proxy. Akshay Kumar: DriveBench adapter, prompt and view handling, scorer integration, flip classification. Bhagyesh Rathi: manifests and scene split, run logging and provenance schema, bootstrap statistics. Each author labelled one block of the development free-text answers alone (88, 87 and 87 items) and committed it under their own name; the three settled the disagreements together. The analysis code, freeze mechanics, judge calibration and labelling tools were developed with AI assistance (Claude) and reviewed round by round by a second model (Codex); the findings and their resolutions are recorded in the protocol change log in the repository.
+The three authors worked on the project together, in person. Coding was done mainly on one laptop (R.~Patel's, the only one with a subscription to the AI coding assistant), so nearly all commits in the repository carry one author's name, and the commit history does not show the division of work. Areas of responsibility: Ronak Patel: quantization pipeline and checkpoint, vLLM serving and host, profiling, GPU sessions, judge proxy. Akshay Kumar: DriveBench adapter, prompt and view handling, scorer integration, flip classification. Bhagyesh Rathi: manifests and scene split, run logging and provenance schema, bootstrap statistics. Each author labelled one block of the development free-text answers alone (88, 87 and 87 items) and committed it under their own name; the three settled the disagreements together. B.~Rathi carried out the independent reproduction of the analysis, and A.~Kumar recorded the demo video. The analysis code, freeze mechanics, judge calibration and labelling tools were developed with AI assistance (Claude) and reviewed round by round by a second model (Codex); the findings and their resolutions are recorded in the protocol change log in the repository.
 
 \begin{thebibliography}{10}
 \bibitem{xie2025} S. Xie \emph{et al.}, ``Are VLMs ready for autonomous driving? An empirical study from the reliability, data, and metric perspectives,'' in \emph{Proc.\ IEEE/CVF Int.\ Conf.\ Computer Vision (ICCV)}, 2025, arXiv:2501.04003.

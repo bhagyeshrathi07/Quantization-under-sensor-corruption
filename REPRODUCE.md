@@ -149,7 +149,7 @@ Expected result:
 |---|---|
 | `compare.json`, `pooled.json`, the two stability summaries, `tables.md`, `fh_by_margin.svg`, `pairs_export.csv` | `IDENTICAL`, byte for byte |
 | `failure_examples.md`, `failure_examples.json` | one difference each: the line that names the source file shows your `$OUT/compare.json` path |
-| `beneficial_rates.json`, `pairs_export.info.json` | three lines differ: `created`, `code_revision`, `code_dirty` |
+| `beneficial_rates.json`, `pairs_export.info.json` | two lines differ: `created`, `code_revision` (a third, `code_dirty`, differs only if your clone has uncommitted or untracked changes) |
 | `judge_calibration.json` | one line differs: `created` |
 | `vqa_tables.md` | one line differs: the `Source:` line shows your `$OUT/judge_calibration.json` path |
 | `git status --short` | prints nothing: no committed file was changed |
@@ -160,8 +160,8 @@ Any other difference means the analysis did not reproduce on your machine. Keep 
 
 Open `../qflip_repro_out/tables.md` and confirm these against the report:
 
-- T2, pooled row: accuracy 0.398 for BF16 and 0.367 for INT4; 55 harmful, 21 beneficial, 55 neutral.
-- T3, contrast C1: 0.319 against 0.000, adjusted 99% interval `[+0.140, +0.512]`, detected. The other four contrasts: not resolved.
+- T2: the four condition rows add up to 55 harmful, 21 beneficial and 55 neutral. (T2 has no pooled row; the pooled accuracy, 0.398 for BF16 and 0.367 for INT4, is in the first summary line that step 6a prints.)
+- T3, contrast C1: 0.319 against 0.000, adjusted 99% interval `[+0.140, +0.512]`, marked `assessed *` (the star means the adjusted interval excludes zero; the report calls this "detected"). The other four contrasts are marked `assessed` without a star ("not resolved" in the report).
 - T4, by margin: harmful flips 53, 2 and 0 from the lowest to the highest bin.
 - T6: peak memory 19400 and 10292 MiB; median latency 2.10 and 0.88 seconds.
 
@@ -179,4 +179,6 @@ If a step in this document was wrong or unclear, fix this document in the same c
 
 ## Status of this document
 
-The commands above were run on December 5, 2026 in a fresh local clone of commit `67fe775` (Python 3.12.3, Linux under WSL2), by the person who also ran the study; every file matched as the table in step 7 says. That run only tested these instructions. It is not an independent reproduction, and none has been done yet.
+The commands above were run on December 5, 2026 in a fresh local clone of commit `67fe775` (Python 3.12.3, Linux under WSL2), by the person who also ran the study; every file matched as the table in step 7 says. That run only tested these instructions and is not an independent reproduction.
+
+The independent run was done on December 15, 2026 by Bhagyesh Rathi, who did not run the study, in a fresh clone of commit `e4464c3` on another machine; the log is `manifests/reproduction_2026-12-15_bhagyesh.md`. Everything matched. Three statements of this document were wrong and were corrected after that run: the number of differing lines in the two information files (two, not three), the pooled row that table T2 does not have, and the status words in table T3. One side effect was also noted: the tests create three empty `manifests/*.csv.lock` files, which git ignores.
