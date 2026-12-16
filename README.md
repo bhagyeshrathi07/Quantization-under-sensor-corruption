@@ -35,7 +35,7 @@ All tables are in [results/final/tables.md](results/final/tables.md); the figure
 
 ## Demo video
 
-[Watch the demo video on Loom](https://www.loom.com/share/e1b47e180add40ff801b4cf0a20f3212) (1:58).
+[Watch the demo video on Google Drive](https://drive.google.com/file/d/1ajp-sttEyp0rd75aKZ4OglEMukdNHmeI/view?usp=sharing) (1:58).
 
 [Recording transcript](video/SCRIPT.md), exported from Loom’s automatic transcription.
 
